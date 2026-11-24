@@ -6,6 +6,7 @@ import { PageShell } from "./PageShell";
 import { AppButton, appButtonClasses } from "./ui/AppButton";
 import { featureRequest } from "@/lib/feature-api";
 import { csvCell, referenceUrl, type SuggestedNominee } from "@/lib/award-nominations";
+import { getCategoryTheme } from "@/lib/award-editorial";
 import type { getAwardLive } from "@/lib/award-live-service";
 import { AwardRehearsal } from "./AwardRehearsal";
 import { awardPreparationScene, buildHostScript, nextUnrevealedAward } from "@/lib/award-host-tools";
@@ -117,35 +118,81 @@ export function AwardLive({ id, mode }: { id: string; mode: Mode }) {
     {canVote && <div className="mt-4 flex flex-wrap items-center gap-3"><AppButton variant="ghost" disabled={busy} onClick={() => vote(null)}>本轮弃权</AppButton><p className="text-sm text-amber-100">{round?.mine ? round.mine.candidateKey === null ? "你已弃权" : "你已投票，点击其他候选可改选" : "点选你支持的候选"}</p></div>}
   </section>;
 
+  if (mode === "results") {
+    const categories = ["全部", ...new Set(data.awards.map((a) => a.category))];
+    return (
+      <div className="min-h-screen bg-[#f6f3ec] text-[#171614]">
+        <header className="border-b border-[#171614]/15 bg-[#f6f3ec]">
+          <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+            <Link href={root} className="text-xs font-medium text-[#57534e] hover:text-[#171614]">← {data.title}</Link>
+            <div className="flex items-center gap-2 text-xs">
+              <button type="button" onClick={exportResults} className="border border-[#171614]/25 bg-[#fffdf9] px-3 py-1.5 font-medium hover:border-[#171614]">导出奖单</button>
+              <Link href={`${root}/live`} className="border border-[#171614]/25 bg-[#fffdf9] px-3 py-1.5 font-medium hover:border-[#171614]">现场投票</Link>
+              <Link href="/awards" className="bg-[#171614] px-3 py-1.5 font-medium text-[#f6f3ec]">年度大赏主页</Link>
+            </div>
+          </div>
+        </header>
+        <main className="mx-auto w-full max-w-6xl space-y-6 px-4 pb-24 pt-6 sm:px-6">
+          <div className="border-y-2 border-[#171614] py-6">
+            <p className="font-mono text-xs tracking-widest text-[#b93a32]">ANNUAL RESULTS · 已揭晓 {revealed.length} / {data.awards.length}</p>
+            <h1 className="mt-2 text-3xl font-bold tracking-tight sm:text-5xl">{data.title} · 获奖总览</h1>
+            <div className="mt-4 flex flex-wrap gap-1.5">
+              {categories.map((c) => (
+                <button key={c} type="button" onClick={() => setCategory(c)} className={`border px-3 py-1 text-xs ${category === c ? "border-[#171614] bg-[#171614] text-[#f6f3ec]" : "border-[#171614]/20 bg-[#fffdf9] text-[#57534e]"}`}>{c}</button>
+              ))}
+            </div>
+          </div>
+          {!revealed.length ? (
+            <p className="border border-dashed border-[#171614]/25 bg-[#fffdf9] py-12 text-center text-sm text-[#57534e]">尚未揭晓，结果会在公布后显示在此。</p>
+          ) : (
+            <div className="grid gap-4 sm:grid-cols-2">
+              {data.awards.filter((a) => category === "全部" || a.category === category).map((a) => {
+                const d = revealed.find((item) => item.awardId === a.id);
+                if (!d) return null;
+                const theme = getCategoryTheme(a.category);
+                const isGrand = a.title === "年度最佳动画";
+                const finalRound = [...data.rounds].reverse().find((r) => r.awardId === a.id && r.tally);
+                const totalVotes = finalRound?.tally ? Object.values(finalRound.tally.counts).reduce((sum, n) => sum + n, 0) : 0;
+                return (
+                  <article key={a.id} className={`border border-[#171614]/15 bg-[#fffdf9] p-5 ${isGrand ? "sm:col-span-2" : ""}`} style={{ borderLeftWidth: 4, borderLeftColor: theme.accent }}>
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-semibold" style={{ color: theme.accent }}>{a.category}</span>
+                      <span className="font-mono text-[#8a847b]">{methodLabels[d.method]}</span>
+                    </div>
+                    <h2 className="mt-1.5 text-base font-bold text-[#57534e]">{a.title}</h2>
+                    <p className={`mt-2 font-bold text-[#171614] ${isGrand ? "text-2xl sm:text-4xl" : "text-xl"}`}>
+                      {d.winners.map((w) => w.title).join(" / ") || "本项空缺"}
+                    </p>
+                    {d.reason && <p className="mt-3 text-sm leading-6 text-[#57534e]">{d.reason}</p>}
+                    {finalRound?.tally && totalVotes > 0 && (
+                      <div className="mt-4 space-y-2 border-t border-[#171614]/10 pt-3">
+                        {finalRound.candidates.map((c) => {
+                          const count = finalRound.tally!.counts[c.key] ?? 0;
+                          const pct = Math.round((count / totalVotes) * 100);
+                          return (
+                            <div key={c.key} className="space-y-1 text-xs">
+                              <div className="flex justify-between gap-2"><span className="truncate font-medium text-[#171614]">{c.title}</span><span className="shrink-0 font-mono tabular-nums text-[#57534e]">{count} 票 ({pct}%)</span></div>
+                              <div className="h-1.5 bg-[#ede9df]"><div className="h-full" style={{ width: `${pct}%`, backgroundColor: theme.accent }} /></div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                    <details className="mt-3 text-xs text-[#57534e]"><summary className="cursor-pointer py-1">入围名单</summary><p className="mt-1">{data.published.find((p) => p.awardId === a.id)?.candidates.map((c) => c.title).join("、") || "无入围"}</p></details>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </main>
+      </div>
+    );
+  }
   if (screen) return <main className="min-h-screen bg-[#0c0d10] p-3 text-white sm:p-6"><div className="mx-auto max-w-[100rem]">{stage}{error && <p role="alert" className="mt-3 text-amber-200">连接中断，显示上次同步画面。{error}</p>}<Link href={`${root}/live`} className="mt-3 inline-flex min-h-11 items-center text-sm text-slate-400">退出展示屏</Link></div></main>;
   return <PageShell><div className="mx-auto max-w-6xl">
-    <header className="mb-5 flex flex-wrap items-start justify-between gap-3"><div><Link href={root} className="text-sm text-slate-400">← {data.title}</Link><h1 className="mt-2 text-2xl font-black">{host ? "主持颁奖" : mode === "results" ? "年度回顾" : "颁奖现场"}</h1><p className="mt-2 text-sm text-slate-400">已揭晓 {revealed.length} / {data.awards.length} 项</p></div><div className="flex flex-wrap gap-2"><Link className={appButtonClasses({ variant: "ghost" })} href={`${root}/live`}>现场投票</Link><Link className={appButtonClasses({ variant: "ghost" })} href={`${root}/results`}>年度回顾</Link>{data.isOwner && <Link className={appButtonClasses({ variant: "secondary" })} href={`${root}/host`}>主持台</Link>}</div></header>
+    <header className="mb-5 flex flex-wrap items-start justify-between gap-3"><div><Link href={root} className="text-sm text-slate-400">← {data.title}</Link><h1 className="mt-2 text-2xl font-black">{host ? "主持颁奖" : "颁奖现场"}</h1><p className="mt-2 text-sm text-slate-400">已揭晓 {revealed.length} / {data.awards.length} 项</p></div><div className="flex flex-wrap gap-2"><Link className={appButtonClasses({ variant: "ghost" })} href={`${root}/live`}>现场投票</Link><Link className={appButtonClasses({ variant: "ghost" })} href={`${root}/results`}>年度回顾</Link>{data.isOwner && <Link className={appButtonClasses({ variant: "secondary" })} href={`${root}/host`}>主持台</Link>}</div></header>
     {error && <p role="alert" className="mb-4 rounded-xl border border-rose-300/30 p-3 text-rose-200">{error} <AppButton variant="quiet" onClick={refresh}>刷新</AppButton></p>}{notice && <p role="status" className="mb-4 text-emerald-200">{notice}</p>}
-    {mode === "results" ? <section className={box}><div className="mb-5 flex flex-wrap items-end justify-between gap-3"><label className="text-sm">奖项类别<select className={field} value={category} onChange={(e) => setCategory(e.target.value)}>{["全部", ...new Set(data.awards.map((a) => a.category))].map((c) => <option key={c}>{c}</option>)}</select></label><AppButton variant="ghost" onClick={exportResults}>导出已揭晓奖单</AppButton></div>
-      {!revealed.length && <p className="py-12 text-center text-slate-400">尚未揭晓，结果会在主持人公布后出现在这里。</p>}
-      <div className="grid gap-4 sm:grid-cols-2">{data.awards.filter((a) => category === "全部" || a.category === category).map((a) => {
-        const d = revealed.find((item) => item.awardId === a.id); if (!d) return null;
-        const isGrand = a.title.includes("最佳动画") && !a.title.includes("电影") && !a.title.includes("原创") && !a.title.includes("改编") && !a.title.includes("续作");
-        const finalRound = [...data.rounds].reverse().find((r) => r.awardId === a.id && r.tally);
-        const totalVotes = finalRound?.tally ? Object.values(finalRound.tally.counts).reduce((sum, n) => sum + n, 0) : 0;
-        return <article key={a.id} className={`rounded-2xl border p-5 ${isGrand ? "border-amber-200/40 bg-gradient-to-br from-amber-200/[0.08] to-[#14161b] sm:col-span-2" : "border-amber-200/20 bg-[#14161b]"}`}>
-          <div className="flex items-center justify-between gap-2 text-xs text-amber-200/90"><span>{a.category}</span><span>{methodLabels[d.method]}</span></div>
-          <h2 className="mt-2 text-lg font-semibold text-zinc-200">{a.title}</h2>
-          <p className={`mt-3 break-words font-semibold text-amber-100 ${isGrand ? "text-2xl sm:text-3xl" : "text-xl"}`}>{d.winners.map((w) => w.title).join(" / ") || "本项空缺"}</p>
-          {d.reason && <p className="mt-3 break-words text-sm leading-6 text-zinc-300">{d.reason}</p>}
-          {finalRound?.tally && totalVotes > 0 && <div className="mt-4 space-y-1.5 border-t border-white/[0.08] pt-3">
-            {finalRound.candidates.map((c) => {
-              const count = finalRound.tally!.counts[c.key] ?? 0;
-              const pct = Math.round((count / totalVotes) * 100);
-              return <div key={c.key} className="space-y-1 text-xs">
-                <div className="flex justify-between gap-2 text-zinc-300"><span className="truncate">{c.title}</span><span className="shrink-0 font-mono tabular-nums text-zinc-400">{count} 票 ({pct}%)</span></div>
-                <div className="h-1.5 overflow-hidden rounded-full bg-white/[0.06]"><div className="h-full rounded-full bg-amber-200/70" style={{ width: `${pct}%` }} /></div>
-              </div>;
-            })}
-          </div>}
-          <details className="mt-3 text-xs"><summary className="cursor-pointer py-1.5 text-zinc-400">入围名单</summary><p className="mt-1.5 text-zinc-300">{data.published.find((p) => p.awardId === a.id)?.candidates.map((c) => c.title).join("、") || "无入围"}</p></details>
-        </article>;
-      })}</div></section> : host && rehearsing ? <AwardRehearsal awards={data.awards} published={data.published} initialAwardId={selected} onExit={() => { setRehearsing(false); void refresh(); }} /> : host ? <div className="grid items-start gap-4 lg:grid-cols-[260px_minmax(0,1fr)]">
+    {host && rehearsing ? <AwardRehearsal awards={data.awards} published={data.published} initialAwardId={selected} onExit={() => { setRehearsing(false); void refresh(); }} /> : host ? <div className="grid items-start gap-4 lg:grid-cols-[260px_minmax(0,1fr)]">
       <aside className={`${box} lg:sticky lg:top-24`}>
         <h2 className="font-bold">节目单 <span className="ml-2 text-sm font-normal text-slate-400">{selectedIndex + 1} / {data.awards.length}</span></h2>
         <label className="mt-3 block text-sm">准备奖项<select aria-label="准备奖项" className={field} value={selected} onChange={(e) => setSelected(e.target.value)}>{data.awards.map((a, i) => <option key={a.id} value={a.id}>{i + 1}. {a.title}{revealed.some((d) => d.awardId === a.id) ? " · 已揭晓" : ""}</option>)}</select></label>

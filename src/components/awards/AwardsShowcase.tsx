@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { AppButton, appButtonClasses } from "@/components/ui/AppButton";
 import { AWARD_TEMPLATE, CEREMONY_STATUS } from "@/lib/award-nominations";
+import { getAwardNote, getCategoryTheme } from "@/lib/award-editorial";
 import { featureRequest } from "@/lib/feature-api";
 
 type CeremonySummary = {
@@ -90,7 +90,7 @@ export function AwardsShowcase({
         body: JSON.stringify({
           title,
           year: awardYear,
-          description: "评选本年度喜爱的动画。每项最多提名 3 位候选，不了解的奖项可跳过。",
+          description: "评选本年度看过的动画。每项最多提名 3 位候选，不了解的奖项可以直接跳过。",
           deadline: new Date(deadline).toISOString(),
           awardIds: selected,
           nominationMode,
@@ -106,99 +106,107 @@ export function AwardsShowcase({
   }
 
   return (
-    <div className="min-h-screen bg-[#0c0d10] text-zinc-100">
-      {/* Standalone Awards Topbar (detached from Match nav) */}
-      <header className="sticky top-0 z-40 border-b border-white/[0.08] bg-[#0c0d10]/95 backdrop-blur-md">
+    <div className="min-h-screen bg-[#f6f3ec] text-[#171614] selection:bg-[#b93a32] selection:text-white">
+      {/* Editorial Topbar */}
+      <header className="sticky top-0 z-40 border-b border-[#171614]/15 bg-[#f6f3ec]/95 backdrop-blur-sm">
         <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-4">
             <Link href="/awards" className="flex items-center gap-2.5">
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-amber-200/30 bg-amber-200/10 text-xs font-semibold text-amber-200">
+              <span className="inline-flex h-7 w-7 items-center justify-center border border-[#b93a32] text-xs font-bold text-[#b93a32]">
                 賞
               </span>
-              <span className="text-base font-semibold tracking-tight text-white">
+              <span className="text-sm font-bold tracking-tight text-[#171614] sm:text-base">
                 AniMatch 年度动画大赏
               </span>
             </Link>
-            <Link href="/" className="hidden text-xs text-zinc-500 hover:text-zinc-200 sm:inline">
+            <span className="hidden h-4 w-px bg-[#171614]/15 sm:inline-block" />
+            <Link href="/" className="hidden text-xs text-[#57534e] transition-colors hover:text-[#171614] sm:inline">
               返回对决主站
             </Link>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-3">
             {signedIn ? (
-              <span className="hidden text-xs text-zinc-400 sm:inline">@{username}</span>
+              <span className="hidden font-mono text-xs text-[#57534e] sm:inline">@{username}</span>
             ) : (
-              <Link href="/login?next=%2Fawards" className={appButtonClasses({ variant: "ghost", size: "sm" })}>
+              <Link href="/login?next=%2Fawards" className="text-xs font-medium text-[#57534e] hover:text-[#171614]">
                 登录 / 注册
               </Link>
             )}
-            <AppButton
-              variant="primary"
-              size="sm"
+            <button
+              type="button"
               onClick={() => {
                 if (!signedIn) window.location.assign("/login?next=%2Fawards");
                 else setCreating(true);
               }}
+              className="rounded-sm bg-[#171614] px-4 py-2 text-xs font-medium text-[#f6f3ec] transition-colors hover:bg-[#b93a32]"
             >
               发起大赏
-            </AppButton>
+            </button>
           </div>
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-6xl space-y-10 px-4 pb-24 pt-8 sm:px-6">
-        {/* Hero */}
-        <section className="rounded-3xl border border-amber-200/20 bg-gradient-to-b from-[#171920] to-[#111318] p-6 sm:p-10">
-          <div className="flex flex-wrap items-end justify-between gap-6">
-            <div className="max-w-2xl">
-              <p className="text-xs font-medium tracking-[0.2em] text-amber-200/90">
-                ANNUAL ANIME AWARDS · {year}
-              </p>
-              <h1 className="mt-3 text-3xl font-semibold tracking-tight text-white sm:text-5xl">
-                属于你们的年度动画大赏
+      <main className="mx-auto w-full max-w-6xl space-y-12 px-4 pb-24 pt-8 sm:px-6">
+        {/* Magazine Cover Masthead */}
+        <section className="border-y-2 border-[#171614] py-8 sm:py-10">
+          <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_280px] lg:items-end">
+            <div>
+              <div className="flex flex-wrap items-center gap-3 font-mono text-xs tracking-widest text-[#57534e]">
+                <span className="font-bold text-[#b93a32]">SPECIAL ISSUE · {year}</span>
+                <span>/</span>
+                <span>ANNUAL ANIME AWARDS</span>
+              </div>
+              <h1 className="mt-4 text-4xl font-bold tracking-tight text-[#171614] sm:text-6xl">
+                {year} 年度动画大赏
               </h1>
-              <p className="mt-3 text-sm leading-6 text-zinc-400 sm:text-base">
-                发一个链接给同好，先征集提名，再公开决选投票，留下一份年度荣誉殿堂。
+              <p className="mt-4 max-w-xl text-sm leading-7 text-[#57534e] sm:text-base">
+                面向同好与社群的年度评选特刊。发一个链接给朋友，依次完成征集提名、整理入围与决选投票，留存属于你们这一年的动画记录。
               </p>
+              <div className="mt-6 flex flex-wrap gap-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!signedIn) window.location.assign("/login?next=%2Fawards");
+                    else setCreating(true);
+                  }}
+                  className="rounded-sm bg-[#171614] px-6 py-3 text-sm font-medium text-[#f6f3ec] transition-colors hover:bg-[#b93a32]"
+                >
+                  发起 {year} 年度大赏
+                </button>
+                <Link
+                  href="/ceremonies"
+                  className="rounded-sm border border-[#171614]/25 bg-[#fffdf9] px-5 py-3 text-sm font-medium text-[#171614] transition-colors hover:border-[#171614]"
+                >
+                  活动管理列表
+                </Link>
+              </div>
             </div>
-            <div className="flex flex-wrap gap-2.5">
-              <AppButton
-                variant="primary"
-                size="lg"
-                onClick={() => {
-                  if (!signedIn) window.location.assign("/login?next=%2Fawards");
-                  else setCreating(true);
-                }}
-              >
-                发起 {year} 年度大赏
-              </AppButton>
-              <Link href="/ceremonies" className={appButtonClasses({ variant: "secondary", size: "lg" })}>
-                完整活动管理
-              </Link>
-            </div>
-          </div>
 
-          <ol className="mt-8 grid gap-3 border-t border-white/[0.08] pt-6 sm:grid-cols-3">
-            {[
-              { no: "01", title: "征集提名", desc: "按奖项填写心头好，支持关联 Bangumi 资料与群友互助。" },
-              { no: "02", title: "公布入围 · 决选", desc: "整理最终入围名单，发链接邀请群友投票选出获奖者。" },
-              { no: "03", title: "年度荣誉殿堂", desc: "揭晓每项桂冠与票数记录，生成可分享的年度奖单。" }
-            ].map((step) => (
-              <li key={step.no} className="rounded-2xl border border-white/[0.06] bg-[#0c0d10]/60 p-4">
-                <span className="font-mono text-xs text-amber-200">{step.no}</span>
-                <h2 className="mt-1.5 text-sm font-semibold text-white">{step.title}</h2>
-                <p className="mt-1 text-xs leading-5 text-zinc-400">{step.desc}</p>
-              </li>
-            ))}
-          </ol>
+            <ol className="space-y-2.5 border-t border-[#171614]/15 pt-5 text-xs lg:border-l lg:border-t-0 lg:pl-6 lg:pt-0">
+              {[
+                { no: "01", title: "征集提名", desc: "按奖项自由提名，支持 Bangumi 检索" },
+                { no: "02", title: "确认入围", desc: "整理并合并重复候选，公布入围名单" },
+                { no: "03", title: "决选与归档", desc: "现场或链接投票，生成年度获奖总览" }
+              ].map((step) => (
+                <li key={step.no} className="flex items-start gap-3">
+                  <span className="font-mono text-sm font-bold text-[#b93a32]">{step.no}</span>
+                  <div>
+                    <p className="font-semibold text-[#171614]">{step.title}</p>
+                    <p className="mt-0.5 text-[#57534e]">{step.desc}</p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </div>
         </section>
 
         {/* Active / Past Ceremonies */}
         <section className="space-y-4">
-          <div className="flex items-center justify-between gap-3">
-            <h2 className="text-lg font-semibold text-white">
-              {signedIn ? "我的与公开大赏" : "近期大赏"}
+          <div className="flex items-baseline justify-between border-b border-[#171614]/15 pb-3">
+            <h2 className="text-lg font-bold tracking-tight text-[#171614]">
+              {signedIn ? "进行中与往期大赏" : "公开大赏"}
             </h2>
-            <span className="text-xs text-zinc-500">{ceremonies.length} 场活动</span>
+            <span className="font-mono text-xs text-[#57534e]">{ceremonies.length} ISSUES</span>
           </div>
 
           {ceremonies.length > 0 ? (
@@ -207,47 +215,49 @@ export function AwardsShowcase({
                 const isDone = event.status === "COMPLETED";
                 const isLive = event.status === "LIVE" || event.status === "PUBLISHED";
                 const targetHref = isDone ? `/ceremonies/${event.id}/results` : isLive ? `/ceremonies/${event.id}/live` : `/ceremonies/${event.id}`;
-                const ctaLabel = isDone ? "查看荣誉殿堂 →" : isLive ? "进入决选现场 →" : "进入提名册 →";
+                const ctaLabel = isDone ? "查看获奖总览 →" : isLive ? "进入决选投票 →" : "进入提名册 →";
                 return (
                   <Link
                     key={event.id}
                     href={targetHref}
-                    className="group flex flex-col justify-between rounded-2xl border border-white/[0.08] bg-[#14161b] p-5 transition-colors hover:border-amber-200/35 hover:bg-[#181b22]"
+                    className="group flex flex-col justify-between border border-[#171614]/15 bg-[#fffdf9] p-5 transition-colors hover:border-[#171614]"
                   >
                     <div>
                       <div className="flex items-center justify-between gap-2 text-xs">
-                        <span className="rounded-md border border-amber-200/25 bg-amber-200/10 px-2 py-0.5 text-amber-200">
+                        <span className="border border-[#b93a32]/40 bg-[#f9e7e5] px-2 py-0.5 font-medium text-[#8f2822]">
                           {CEREMONY_STATUS[event.status] ?? event.status}
                         </span>
-                        <span className="font-mono text-zinc-500">{event.year}</span>
+                        <span className="font-mono text-[#8a847b]">{event.year}</span>
                       </div>
-                      <h3 className="mt-3 text-lg font-semibold text-white group-hover:text-amber-100">
+                      <h3 className="mt-3 text-lg font-bold text-[#171614] group-hover:text-[#b93a32]">
                         {event.title}
                       </h3>
-                      <p className="mt-2 text-xs text-zinc-400">
-                        提名截止 {new Date(event.deadline).toLocaleDateString("zh-CN")}
+                      <p className="mt-2 font-mono text-xs text-[#57534e]">
+                        截止 {new Date(event.deadline).toLocaleDateString("zh-CN")}
                       </p>
                     </div>
-                    <p className="mt-5 text-xs font-medium text-amber-200/90">{ctaLabel}</p>
+                    <p className="mt-6 border-t border-[#171614]/10 pt-3 text-xs font-semibold text-[#171614]">
+                      {ctaLabel}
+                    </p>
                   </Link>
                 );
               })}
             </div>
           ) : (
-            <div className="rounded-2xl border border-dashed border-white/15 bg-[#14161b]/50 p-8 text-center">
-              <p className="text-sm text-zinc-300">
-                {signedIn ? "还没有参与的年度大赏，现在发起一届，把链接发给朋友一起提名。" : "登录后可发起你自己的年度动画大赏，或通过群友分享的链接直接参与。"}
+            <div className="border border-dashed border-[#171614]/25 bg-[#fffdf9]/60 p-8 text-center">
+              <p className="text-sm text-[#57534e]">
+                {signedIn ? "还没有大赏记录。点击右上角「发起大赏」即可生成邀请链接。" : "登录后可发起年度动画大赏，或直接打开群友分享的活动链接参与。"}
               </p>
             </div>
           )}
         </section>
 
-        {/* Steam-Awards-style Category Wall */}
-        <section className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
+        {/* Award Index Preview */}
+        <section className="space-y-5">
+          <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#171614]/15 pb-3">
             <div>
-              <h2 className="text-lg font-semibold text-white">本届可选奖项</h2>
-              <p className="mt-1 text-xs text-zinc-400">发起时可自由增删，涵盖作品、角色、声优、作画与二次元趣味奖项。</p>
+              <h2 className="text-lg font-bold tracking-tight text-[#171614]">奖项目录预览</h2>
+              <p className="mt-1 text-xs text-[#57534e]">发起活动时可按需勾选奖项，支持精简版或完整版。</p>
             </div>
             <div className="flex flex-wrap gap-1.5">
               {["全部", ...CATEGORIES].map((cat) => (
@@ -255,10 +265,10 @@ export function AwardsShowcase({
                   key={cat}
                   type="button"
                   onClick={() => setActiveCategory(cat)}
-                  className={`rounded-lg border px-3 py-1.5 text-xs transition-colors ${
+                  className={`border px-3 py-1.5 text-xs transition-colors ${
                     activeCategory === cat
-                      ? "border-amber-200/35 bg-amber-200/10 text-amber-100"
-                      : "border-white/[0.08] bg-[#14161b] text-zinc-400 hover:text-zinc-200"
+                      ? "border-[#171614] bg-[#171614] text-[#f6f3ec]"
+                      : "border-[#171614]/15 bg-[#fffdf9] text-[#57534e] hover:border-[#171614] hover:text-[#171614]"
                   }`}
                 >
                   {cat}
@@ -267,68 +277,107 @@ export function AwardsShowcase({
             </div>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {visibleAwards.map((award, idx) => (
-              <article
-                key={award.id}
-                className="rounded-xl border border-white/[0.08] bg-[#14161b] p-4"
-              >
-                <div className="flex items-center justify-between text-[11px] text-zinc-500">
-                  <span>{award.category}</span>
-                  <span className="font-mono">{String(idx + 1).padStart(2, "0")}</span>
-                </div>
-                <h3 className="mt-2 text-sm font-semibold text-zinc-100">{award.title}</h3>
-              </article>
-            ))}
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {visibleAwards.map((award, idx) => {
+              const theme = getCategoryTheme(award.category);
+              return (
+                <article
+                  key={award.id}
+                  className="border border-[#171614]/12 bg-[#fffdf9] p-4"
+                  style={{ borderLeftWidth: 4, borderLeftColor: theme.accent }}
+                >
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="font-medium" style={{ color: theme.accent }}>
+                      {award.category} · {theme.en}
+                    </span>
+                    <span className="font-mono text-[#8a847b]">{String(idx + 1).padStart(2, "0")}</span>
+                  </div>
+                  <h3 className="mt-2 text-sm font-bold text-[#171614]">{award.title}</h3>
+                  <p className="mt-1 text-xs leading-5 text-[#57534e]">{getAwardNote(award.title)}</p>
+                </article>
+              );
+            })}
           </div>
         </section>
       </main>
 
-      {/* Quick Create Drawer */}
+      {/* Create Drawer */}
       {creating && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-black/65 backdrop-blur-sm" onClick={() => setCreating(false)}>
+        <div className="fixed inset-0 z-50 flex justify-end bg-black/45 backdrop-blur-[2px]" onClick={() => setCreating(false)}>
           <form
             onSubmit={handleCreate}
             onClick={(e) => e.stopPropagation()}
-            className="flex h-full w-full max-w-lg flex-col overflow-y-auto border-l border-white/10 bg-[#14161b] p-5 sm:p-6"
+            className="flex h-full w-full max-w-lg flex-col overflow-y-auto border-l border-[#171614]/20 bg-[#f6f3ec] p-5 text-[#171614] sm:p-6"
           >
-            <div className="flex items-center justify-between">
-              <h2 className="text-lg font-semibold text-white">发起年度动画大赏</h2>
-              <button type="button" onClick={() => setCreating(false)} className="rounded-lg px-2 py-1 text-zinc-400 hover:text-white">
+            <div className="flex items-center justify-between border-b border-[#171614]/15 pb-3">
+              <h2 className="text-base font-bold">发起年度动画大赏</h2>
+              <button type="button" onClick={() => setCreating(false)} className="px-2 py-1 text-sm text-[#57534e] hover:text-[#171614]">
                 ✕
               </button>
             </div>
 
-            {error && <p role="alert" className="mt-3 rounded-xl border border-rose-400/30 bg-rose-400/10 p-3 text-xs text-rose-200">{error}</p>}
+            {error && (
+              <p role="alert" className="mt-3 border border-[#b93a32]/40 bg-[#f9e7e5] p-3 text-xs text-[#8f2822]">
+                {error}
+              </p>
+            )}
 
             <div className="mt-4 space-y-4">
-              <label className="block text-xs text-zinc-400">
+              <label className="block text-xs font-medium text-[#57534e]">
                 活动名称
-                <input required maxLength={100} className="anime-field mt-1.5" value={title} onChange={(e) => setTitle(e.target.value)} />
+                <input
+                  required
+                  maxLength={100}
+                  className="mt-1.5 min-h-10 w-full rounded-none border border-[#171614]/20 bg-[#fffdf9] px-3 py-2 text-sm text-[#171614] focus:border-[#171614]"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                />
               </label>
 
               <div className="grid grid-cols-2 gap-3">
-                <label className="block text-xs text-zinc-400">
+                <label className="block text-xs font-medium text-[#57534e]">
                   年份
-                  <input required type="number" min={1960} max={2200} className="anime-field mt-1.5" value={awardYear} onChange={(e) => setAwardYear(Number(e.target.value))} />
+                  <input
+                    required
+                    type="number"
+                    min={1960}
+                    max={2200}
+                    className="mt-1.5 min-h-10 w-full rounded-none border border-[#171614]/20 bg-[#fffdf9] px-3 py-2 text-sm text-[#171614] focus:border-[#171614]"
+                    value={awardYear}
+                    onChange={(e) => setAwardYear(Number(e.target.value))}
+                  />
                 </label>
-                <label className="block text-xs text-zinc-400">
+                <label className="block text-xs font-medium text-[#57534e]">
                   提名截止时间
-                  <input required type="datetime-local" className="anime-field mt-1.5" value={deadline} onChange={(e) => setDeadline(e.target.value)} />
+                  <input
+                    required
+                    type="datetime-local"
+                    className="mt-1.5 min-h-10 w-full rounded-none border border-[#171614]/20 bg-[#fffdf9] px-3 py-2 text-sm text-[#171614] focus:border-[#171614]"
+                    value={deadline}
+                    onChange={(e) => setDeadline(e.target.value)}
+                  />
                 </label>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
-                <label className="block text-xs text-zinc-400">
+                <label className="block text-xs font-medium text-[#57534e]">
                   参与范围
-                  <select className="anime-field mt-1.5" value={accessMode} onChange={(e) => setAccessMode(e.target.value)}>
+                  <select
+                    className="mt-1.5 min-h-10 w-full rounded-none border border-[#171614]/20 bg-[#fffdf9] px-3 py-2 text-sm text-[#171614]"
+                    value={accessMode}
+                    onChange={(e) => setAccessMode(e.target.value)}
+                  >
                     <option value="LINK">持链接登录即可参与</option>
                     <option value="APPROVAL">组织者审核加入</option>
                   </select>
                 </label>
-                <label className="block text-xs text-zinc-400">
+                <label className="block text-xs font-medium text-[#57534e]">
                   提名方式
-                  <select className="anime-field mt-1.5" value={nominationMode} onChange={(e) => setNominationMode(e.target.value)}>
+                  <select
+                    className="mt-1.5 min-h-10 w-full rounded-none border border-[#171614]/20 bg-[#fffdf9] px-3 py-2 text-sm text-[#171614]"
+                    value={nominationMode}
+                    onChange={(e) => setNominationMode(e.target.value)}
+                  >
                     <option value="ASSISTED">群友互助（可复用候选）</option>
                     <option value="INDEPENDENT">独立匿名提名</option>
                   </select>
@@ -336,28 +385,28 @@ export function AwardsShowcase({
               </div>
 
               <div>
-                <div className="flex items-center justify-between text-xs">
-                  <span className="text-zinc-400">选择奖项（已选 {selected.length} 项）</span>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="font-medium text-[#57534e]">选择奖项（已选 {selected.length} 项）</span>
                   <div className="flex gap-1.5">
                     {PRESETS.map((preset) => (
                       <button
                         key={preset.id}
                         type="button"
                         onClick={() => setSelected(preset.ids)}
-                        className="rounded-md border border-white/10 px-2 py-0.5 text-[11px] text-zinc-300 hover:border-white/25 hover:text-white"
+                        className="border border-[#171614]/20 bg-[#fffdf9] px-2 py-1 text-[11px] text-[#171614] hover:border-[#171614]"
                       >
                         {preset.label}
                       </button>
                     ))}
                   </div>
                 </div>
-                <div className="mt-2 max-h-56 space-y-1 overflow-y-auto rounded-xl border border-white/[0.08] bg-[#0f1115] p-2">
+                <div className="mt-2 max-h-60 space-y-1 overflow-y-auto border border-[#171614]/15 bg-[#fffdf9] p-2">
                   {AWARD_TEMPLATE.map((a) => (
-                    <label key={a.id} className="flex cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-xs hover:bg-white/[0.04]">
-                      <span className="flex items-center gap-2 text-zinc-200">
+                    <label key={a.id} className="flex cursor-pointer items-center justify-between gap-2 px-2 py-1.5 text-xs hover:bg-[#f6f3ec]">
+                      <span className="flex items-center gap-2 text-[#171614]">
                         <input
                           type="checkbox"
-                          className="h-3.5 w-3.5 accent-amber-300"
+                          className="h-3.5 w-3.5 accent-[#b93a32]"
                           checked={selected.includes(a.id)}
                           onChange={(e) =>
                             setSelected((old) => (e.target.checked ? [...old, a.id] : old.filter((id) => id !== a.id)))
@@ -365,20 +414,29 @@ export function AwardsShowcase({
                         />
                         {a.title}
                       </span>
-                      <span className="text-[11px] text-zinc-500">{a.category}</span>
+                      <span className="text-[11px] text-[#8a847b]">{a.category}</span>
                     </label>
                   ))}
                 </div>
               </div>
             </div>
 
-            <div className="mt-6 flex gap-2 border-t border-white/10 pt-4">
-              <AppButton type="submit" variant="primary" className="flex-1" disabled={busy || !selected.length}>
-                {busy ? "创建中…" : "创建并获取邀请链接"}
-              </AppButton>
-              <AppButton type="button" variant="secondary" disabled={busy} onClick={() => setCreating(false)}>
+            <div className="mt-6 flex gap-2 border-t border-[#171614]/15 pt-4">
+              <button
+                type="submit"
+                disabled={busy || !selected.length}
+                className="flex-1 bg-[#171614] px-4 py-2.5 text-sm font-medium text-[#f6f3ec] transition-colors hover:bg-[#b93a32] disabled:opacity-40"
+              >
+                {busy ? "创建中…" : "创建并进入提名册"}
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setCreating(false)}
+                className="border border-[#171614]/25 bg-[#fffdf9] px-4 py-2.5 text-sm text-[#171614]"
+              >
                 取消
-              </AppButton>
+              </button>
             </div>
           </form>
         </div>
