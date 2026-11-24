@@ -47,8 +47,11 @@ export function normalizeReferenceCard(raw: unknown, kind: NomineeReference["kin
     }
   }
   const title = chineseName || str(item.name, 150);
+  const imgs = obj(item.images);
+  const rawCover = str(imgs.medium, 1000) || str(imgs.common, 1000) || str(imgs.large, 1000) || str(item.image, 1000);
+  const coverUrl = rawCover && /^https?:\/\//i.test(rawCover) ? rawCover : undefined;
   return { reference: { kind, id }, title, subtitle: title === item.name ? "" : str(item.name, 150), aliases: [...new Set(aliases.filter(Boolean))].slice(0, 12),
-    summary: str(item.summary, 1800), role: str(item.relation, 150) };
+    summary: str(item.summary, 1800), role: str(item.relation, 150), ...(coverUrl ? { coverUrl } : {}) };
 }
 export function referenceKind(value: string | null): NomineeReference["kind"] {
   if (value !== "subject" && value !== "person" && value !== "character") throw new AppError("请选择作品、制作人员或角色", 400);

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AnimeCover } from "@/components/AnimeCover";
 import {
   ballotProgress,
   CEREMONY_STATUS,
@@ -16,7 +17,7 @@ import { getAwardNote, getCategoryTheme } from "@/lib/award-editorial";
 import type { getCeremony } from "@/lib/award-service";
 import { featureRequest } from "@/lib/feature-api";
 import { copyTextWithFallback } from "@/lib/browser-copy";
-import { EditorialCandidatePicker } from "@/components/awards/EditorialCandidatePicker";
+import { EditorialCandidatePicker, type MyRankedAnime } from "@/components/awards/EditorialCandidatePicker";
 import { AwardMembers } from "@/components/AwardMembers";
 
 type Detail = Awaited<ReturnType<typeof getCeremony>>;
@@ -35,6 +36,7 @@ function download(filename: string, content: string, type: string) {
 export default function CeremonyPage({ params }: { params: { id: string } }) {
   const api = `/api/ceremonies/${encodeURIComponent(params.id)}`;
   const [data, setData] = useState<Detail | null>(null);
+  const [myAnime, setMyAnime] = useState<MyRankedAnime[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -45,6 +47,7 @@ export default function CeremonyPage({ params }: { params: { id: string } }) {
   const [shortlistDirty, setShortlistDirty] = useState(false);
   const [tab, setTab] = useState<"mine" | "published" | "organizer">("mine");
   const [expandedId, setExpandedId] = useState<string>("");
+  const [editingKey, setEditingKey] = useState<string | null>(null);
   const [organizerAwardId, setOrganizerAwardId] = useState<string>("");
   const [clock, setClock] = useState(Date.now());
   const [candidatePage, setCandidatePage] = useState(1);
@@ -76,7 +79,8 @@ export default function CeremonyPage({ params }: { params: { id: string } }) {
 
   useEffect(() => {
     load(true).catch((e) => setError(e.message)).finally(() => setLoading(false));
-  }, [load]);
+    featureRequest<MyRankedAnime[]>(`${api}/my-anime`).then(setMyAnime).catch(() => {});
+  }, [api, load]);
 
   useEffect(() => {
     const timer = setInterval(() => setClock(Date.now()), 30_000);
@@ -259,15 +263,13 @@ export default function CeremonyPage({ params }: { params: { id: string } }) {
 
   async function share() {
     const result = await copyTextWithFallback(window.location.href);
-    setNotice(result === "copied" ? "活动链接已复制，可直接发送给朋友。" : `请复制地址栏链接：${window.location.href}`);
+    setNotice(result === "copied" ? "活动链接已复制，可直接发给朋友。" : `请复制地址栏链接：${window.location.href}`);
   }
 
   function jumpToAward(awardId: string, open = true) {
     if (open) setExpandedId(awardId);
     const el = document.getElementById(`award-band-${awardId}`);
-    if (el) {
-      el.scrollIntoView({ behavior: "smooth", block: "start" });
-    }
+    if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   const categories = useMemo(
@@ -277,10 +279,10 @@ export default function CeremonyPage({ params }: { params: { id: string } }) {
 
   if (deleted) {
     return (
-      <div className="min-h-screen bg-[#f6f3ec] p-8 text-[#171614]">
-        <div className="mx-auto max-w-xl border border-[#171614]/20 bg-[#fffdf9] p-6">
-          <h1 className="text-lg font-bold">活动已删除</h1>
-          <Link href="/awards" className="mt-4 inline-block bg-[#171614] px-4 py-2 text-xs text-[#f6f3ec]">
+      <div className="min-h-screen bg-[#0c0d10] p-8 text-zinc-100">
+        <div className="mx-auto max-w-xl rounded-2xl border border-white/10 bg-[#14161b] p-6">
+          <h1 className="text-xl font-bold">活动已删除</h1>
+          <Link href="/awards" className="mt-4 inline-block rounded-xl bg-white px-4 py-2 text-sm font-semibold text-zinc-950">
             返回年度大赏
           </Link>
         </div>
@@ -290,7 +292,7 @@ export default function CeremonyPage({ params }: { params: { id: string } }) {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#f6f3ec] p-8 text-sm text-[#57534e]">
+      <div className="min-h-screen bg-[#0c0d10] p-8 text-sm text-zinc-400">
         <p role="status" className="mx-auto max-w-6xl">正在打开提名册…</p>
       </div>
     );
@@ -298,13 +300,13 @@ export default function CeremonyPage({ params }: { params: { id: string } }) {
 
   if (!data) {
     return (
-      <div className="min-h-screen bg-[#f6f3ec] p-6 text-[#171614]">
-        <div className="mx-auto max-w-xl border border-[#171614]/20 bg-[#fffdf9] p-6">
-          <h1 className="text-lg font-bold">暂时无法打开活动</h1>
-          <p role="alert" className="my-3 text-sm text-[#b93a32]">{error}</p>
-          <div className="flex flex-wrap gap-2">
+      <div className="min-h-screen bg-[#0c0d10] p-6 text-zinc-100">
+        <div className="mx-auto max-w-xl rounded-2xl border border-white/10 bg-[#14161b] p-6">
+          <h1 className="text-xl font-bold">暂时无法打开活动</h1>
+          <p role="alert" className="my-3 text-sm text-rose-300">{error}</p>
+          <div className="flex flex-wrap gap-3">
             <Link
-              className="bg-[#171614] px-4 py-2 text-xs font-medium text-[#f6f3ec]"
+              className="rounded-xl bg-white px-4 py-2 text-sm font-semibold text-zinc-950"
               href={`/login?next=${encodeURIComponent(`/ceremonies/${params.id}`)}`}
             >
               登录后参与
@@ -328,45 +330,45 @@ export default function CeremonyPage({ params }: { params: { id: string } }) {
   const orgSummary = data.organizer?.summaries.find((s) => s.awardId === orgAward.id);
 
   return (
-    <div className="min-h-screen bg-[#f6f3ec] text-[#171614] selection:bg-[#b93a32] selection:text-white">
-      {/* Top Editorial Bar */}
-      <header className="border-b border-[#171614]/15 bg-[#f6f3ec]">
-        <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+    <div className="min-h-screen bg-[#0c0d10] text-zinc-100">
+      {/* Top Bar */}
+      <header className="border-b border-white/[0.08] bg-[#0c0d10]">
+        <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
           <div className="flex items-center gap-3">
-            <Link href="/awards" className="text-xs font-medium text-[#57534e] hover:text-[#171614]">
+            <Link href="/awards" className="text-sm text-zinc-400 hover:text-white">
               ← 年度大赏
             </Link>
-            <span className="h-3.5 w-px bg-[#171614]/15" />
-            <span className="font-mono text-xs text-[#b93a32]">
+            <span className="h-3.5 w-px bg-white/15" />
+            <span className="rounded-md border border-rose-400/30 bg-rose-500/15 px-2 py-0.5 text-xs font-medium text-rose-200">
               {data.status === "OPEN" && !canEdit ? "提名已截止" : CEREMONY_STATUS[data.status]}
             </span>
           </div>
-          <div className="flex flex-wrap items-center gap-2 text-xs">
+          <div className="flex flex-wrap items-center gap-2 text-sm">
             <button
               type="button"
               onClick={share}
-              className="border border-[#171614]/20 bg-[#fffdf9] px-3 py-1.5 font-medium text-[#171614] hover:border-[#171614]"
+              className="rounded-xl border border-white/15 bg-white/[0.05] px-3.5 py-1.5 text-xs font-medium text-zinc-200 hover:border-white/30 hover:text-white"
             >
               复制邀请链接
             </button>
             {data.published.length > 0 && (
               <Link
                 href={`/ceremonies/${data.id}/live`}
-                className="bg-[#b93a32] px-3 py-1.5 font-medium text-white hover:bg-[#992d26]"
+                className="rounded-xl bg-rose-500 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-rose-400"
               >
                 进入决选现场
               </Link>
             )}
             <Link
               href={`/ceremonies/${data.id}/results`}
-              className="border border-[#171614]/20 bg-[#fffdf9] px-3 py-1.5 font-medium text-[#171614] hover:border-[#171614]"
+              className="rounded-xl border border-white/15 bg-white/[0.05] px-3.5 py-1.5 text-xs font-medium text-zinc-200 hover:border-white/30"
             >
               获奖总览
             </Link>
             {data.isOwner && data.published.length > 0 && (
               <Link
                 href={`/ceremonies/${data.id}/host`}
-                className="border border-[#171614] bg-[#171614] px-3 py-1.5 font-medium text-[#f6f3ec]"
+                className="rounded-xl bg-white px-3.5 py-1.5 text-xs font-semibold text-zinc-950"
               >
                 主持台
               </Link>
@@ -375,30 +377,35 @@ export default function CeremonyPage({ params }: { params: { id: string } }) {
         </div>
       </header>
 
-      {/* Masthead */}
+      {/* Hero Header */}
       <section className="mx-auto w-full max-w-6xl px-4 pt-6 sm:px-6">
-        <div className="border-y-2 border-[#171614] py-5 sm:py-6">
+        <div
+          className="rounded-3xl border border-white/10 p-6 sm:p-8"
+          style={{
+            background: "linear-gradient(135deg, rgba(136, 19, 55, 0.30) 0%, rgba(30, 58, 138, 0.18) 50%, rgba(20, 22, 27, 0.96) 100%)"
+          }}
+        >
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
-              <p className="font-mono text-xs tracking-widest text-[#57534e]">
+              <p className="font-mono text-xs tracking-wider text-rose-300">
                 {data.year} EDITION · {data.ownerName} 发起 · {data.submittedCount} 人已提交
               </p>
-              <h1 className="mt-2 text-2xl font-bold tracking-tight text-[#171614] sm:text-4xl">
+              <h1 className="awards-display-font mt-2 text-3xl font-bold tracking-tight text-white sm:text-4xl">
                 {data.title}
               </h1>
             </div>
-            <div className="text-right font-mono text-xs text-[#57534e]">
+            <div className="text-right font-mono text-xs text-zinc-400">
               <p>截止 {new Date(data.deadline).toLocaleString("zh-CN")}</p>
               <p className="mt-1">共 {data.awards.length} 个奖项</p>
             </div>
           </div>
 
           {data.description && (
-            <p className="mt-3 max-w-3xl text-xs leading-6 text-[#57534e]">{data.description}</p>
+            <p className="mt-3 max-w-3xl text-sm leading-6 text-zinc-300">{data.description}</p>
           )}
 
           {/* Section Switcher */}
-          <nav aria-label="活动栏目" className="mt-5 flex flex-wrap gap-2 border-t border-[#171614]/15 pt-4 text-xs">
+          <nav aria-label="活动栏目" className="mt-5 flex flex-wrap gap-2 border-t border-white/10 pt-4 text-sm">
             {(
               [
                 ["mine", "我的提名"],
@@ -411,10 +418,10 @@ export default function CeremonyPage({ params }: { params: { id: string } }) {
                 type="button"
                 aria-pressed={tab === key}
                 onClick={() => setTab(key)}
-                className={`border px-4 py-2 font-medium transition-colors ${
+                className={`rounded-xl border px-4 py-2 font-medium transition-colors ${
                   tab === key
-                    ? "border-[#171614] bg-[#171614] text-[#f6f3ec]"
-                    : "border-[#171614]/20 bg-[#fffdf9] text-[#57534e] hover:border-[#171614] hover:text-[#171614]"
+                    ? "border-white bg-white text-zinc-950"
+                    : "border-white/15 bg-white/[0.04] text-zinc-300 hover:border-white/30 hover:text-white"
                 }`}
               >
                 {label}
@@ -424,19 +431,19 @@ export default function CeremonyPage({ params }: { params: { id: string } }) {
         </div>
       </section>
 
-      {/* Sticky Progress & Category Jump Bar (for "mine" tab) */}
+      {/* Sticky Progress & Category Jump Bar */}
       {tab === "mine" && (
-        <div className="sticky top-0 z-30 mt-4 border-y border-[#171614]/15 bg-[#f6f3ec]/95 backdrop-blur-sm">
-          <div className="mx-auto w-full max-w-6xl px-4 py-2.5 sm:px-6">
+        <div className="sticky top-0 z-30 mt-5 border-y border-white/[0.08] bg-[#0c0d10]/95 backdrop-blur-md">
+          <div className="mx-auto w-full max-w-6xl px-4 py-3 sm:px-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-3 text-xs">
-                <span className="font-mono font-bold text-[#171614]">
-                  进度 {completedCount}/{data.awards.length} ({pct}%)
+              <div className="flex flex-wrap items-center gap-3 text-sm">
+                <span className="font-mono font-bold text-white">
+                  {completedCount}/{data.awards.length} ({pct}%)
                 </span>
-                <span className="text-[#57534e]">
-                  已提名 <strong className="text-[#b93a32]">{progress.nominated}</strong> · 跳过 {progress.skipped} · 待填 {progress.remaining}
+                <span className="text-xs text-zinc-400 sm:text-sm">
+                  已提名 <strong className="text-rose-300">{progress.nominated}</strong> · 跳过 {progress.skipped} · 待填 {progress.remaining}
                 </span>
-                <span className="hidden text-[#8a847b] sm:inline">
+                <span className="hidden text-xs text-zinc-500 sm:inline">
                   {autoSaving ? "自动保存中…" : autoPaused ? "自动保存暂停" : data.mine.submittedAt ? (pendingSubmission ? "有新修改未提交" : "已正式提交") : "草稿自动保存"}
                 </span>
               </div>
@@ -451,7 +458,7 @@ export default function CeremonyPage({ params }: { params: { id: string } }) {
                         "application/json"
                       )
                     }
-                    className="hidden border border-[#171614]/20 bg-[#fffdf9] px-3 py-1.5 text-xs text-[#57534e] hover:border-[#171614] hover:text-[#171614] sm:inline-block"
+                    className="hidden rounded-xl border border-white/15 px-3 py-2 text-xs text-zinc-300 hover:border-white/30 hover:text-white sm:inline-block"
                   >
                     导出 JSON
                   </button>
@@ -460,7 +467,7 @@ export default function CeremonyPage({ params }: { params: { id: string } }) {
                   type="button"
                   disabled={busy || autoSaving || !canEdit}
                   onClick={() => void save("submit")}
-                  className="bg-[#b93a32] px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#992d26] disabled:opacity-40"
+                  className="rounded-xl bg-rose-500 px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-rose-400 disabled:opacity-40"
                 >
                   {busy ? "提交中…" : data.mine.submittedAt ? "更新已提交提名" : "确认提交提名"}
                 </button>
@@ -468,7 +475,7 @@ export default function CeremonyPage({ params }: { params: { id: string } }) {
             </div>
 
             {/* Category Jump Chips */}
-            <div className="mt-2.5 flex gap-1.5 overflow-x-auto pb-0.5 text-xs">
+            <div className="mt-2.5 flex gap-2 overflow-x-auto pb-0.5">
               {categories.map((cat) => {
                 const first = data.awards.find((a) => a.category === cat);
                 const theme = getCategoryTheme(cat);
@@ -477,7 +484,7 @@ export default function CeremonyPage({ params }: { params: { id: string } }) {
                     key={cat}
                     type="button"
                     onClick={() => first && jumpToAward(first.id, true)}
-                    className="shrink-0 border border-[#171614]/15 bg-[#fffdf9] px-2.5 py-1 text-[11px] font-medium text-[#171614] transition-colors hover:border-[#171614]"
+                    className="shrink-0 rounded-lg border border-white/10 bg-[#14161b] px-3 py-1.5 text-xs font-medium text-zinc-200 transition-colors hover:border-white/30 hover:text-white"
                     style={{ borderLeftWidth: 3, borderLeftColor: theme.accent }}
                   >
                     {cat}
@@ -491,31 +498,49 @@ export default function CeremonyPage({ params }: { params: { id: string } }) {
 
       {/* Alerts */}
       <div className="mx-auto w-full max-w-6xl px-4 pt-4 sm:px-6">
-        {error && <p role="alert" className="mb-3 border border-[#b93a32]/40 bg-[#f9e7e5] p-3 text-xs text-[#8f2822]">{error}</p>}
-        {notice && <p role="status" className="mb-3 border border-[#2b6352]/40 bg-[#e4f0ec] p-3 text-xs text-[#1f4d3f]">{notice}</p>}
+        {error && <p role="alert" className="mb-3 rounded-xl border border-rose-400/40 bg-rose-500/15 p-3.5 text-sm text-rose-200">{error}</p>}
+        {notice && <p role="status" className="mb-3 rounded-xl border border-emerald-400/35 bg-emerald-500/15 p-3.5 text-sm text-emerald-200">{notice}</p>}
       </div>
 
       {/* Main Content */}
       <main className="mx-auto w-full max-w-6xl px-4 pb-24 pt-2 sm:px-6">
         {tab === "mine" && (
-          <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_220px]">
+          <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_240px]">
             {/* Vertical Accordion Award Stream */}
-            <div className="space-y-3">
+            <div className="space-y-4">
               {data.awards.map((award, index) => {
                 const entry = entries.find((e) => e.awardId === award.id) ?? { awardId: award.id, skipped: false, candidates: [] };
-                const validCount = entry.candidates.filter((c) => c.title.trim()).length;
+                const validCandidates = entry.candidates.filter((c) => c.title.trim());
+                const validCount = validCandidates.length;
                 const isExpanded = expandedId === award.id;
                 const theme = getCategoryTheme(award.category);
                 const suggestions = data.suggestions?.find((s) => s.awardId === award.id)?.candidates ?? [];
                 const nextAward = data.awards[index + 1];
+                const heroCover = validCandidates.find((c) => c.coverUrl)?.coverUrl;
 
                 return (
                   <article
                     key={award.id}
                     id={`award-band-${award.id}`}
-                    className="scroll-mt-32 border border-[#171614]/15 bg-[#fffdf9] transition-colors"
-                    style={{ borderLeftWidth: 4, borderLeftColor: theme.accent }}
+                    className="relative scroll-mt-36 overflow-hidden rounded-2xl border transition-colors"
+                    style={{
+                      background: theme.gradient,
+                      borderColor: isExpanded || validCount > 0 ? theme.border : "rgba(255,255,255,0.09)"
+                    }}
                   >
+                    {/* Ambient Blurred Poster Glow when nominated */}
+                    {heroCover && (
+                      <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-0 opacity-20 blur-2xl"
+                        style={{
+                          backgroundImage: `url(${heroCover})`,
+                          backgroundSize: "cover",
+                          backgroundPosition: "center"
+                        }}
+                      />
+                    )}
+
                     {/* Collapsed / Header Band */}
                     <div
                       role="button"
@@ -528,46 +553,50 @@ export default function CeremonyPage({ params }: { params: { id: string } }) {
                           setExpandedId(isExpanded ? "" : award.id);
                         }
                       }}
-                      className="flex cursor-pointer flex-wrap items-center justify-between gap-4 p-4 transition-colors hover:bg-[#faf7f0] sm:p-5"
+                      className="relative z-10 flex cursor-pointer flex-wrap items-center justify-between gap-4 p-5 transition-colors hover:bg-white/[0.03] sm:p-6"
                     >
                       <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2 text-[11px]">
-                          <span className="font-mono font-bold text-[#8a847b]">
+                        <div className="flex flex-wrap items-center gap-2.5 text-xs">
+                          <span className="font-mono font-bold text-zinc-400">
                             {String(index + 1).padStart(2, "0")}
                           </span>
                           <span className="font-semibold" style={{ color: theme.accent }}>
                             {award.category}
                           </span>
                           {entry.skipped ? (
-                            <span className="border border-[#171614]/20 bg-[#ede9df] px-1.5 py-0.5 text-[10px] text-[#57534e]">
+                            <span className="rounded-md border border-white/15 bg-white/5 px-2 py-0.5 text-xs text-zinc-400">
                               已跳过
                             </span>
                           ) : validCount > 0 ? (
-                            <span className="border border-[#b93a32] px-1.5 py-0.5 text-[10px] font-semibold text-[#b93a32]">
+                            <span
+                              className="rounded-md px-2 py-0.5 text-xs font-semibold"
+                              style={{ backgroundColor: theme.softBg, color: theme.accent, border: `1px solid ${theme.border}` }}
+                            >
                               已提名 {validCount}/3
                             </span>
                           ) : null}
                         </div>
-                        <h2 className="mt-1.5 text-lg font-bold text-[#171614]">{award.title}</h2>
-                        <p className="mt-1 text-xs text-[#57534e]">{getAwardNote(award.title)}</p>
+                        <h2 className="awards-display-font mt-2 text-xl font-bold text-white sm:text-2xl">
+                          {award.title}
+                        </h2>
+                        <p className="mt-1.5 text-sm text-zinc-300">{getAwardNote(award.title)}</p>
                       </div>
 
-                      <div className="flex shrink-0 flex-wrap items-center gap-2">
+                      {/* Right Preview Posters + Action Button */}
+                      <div className="flex shrink-0 items-center gap-3">
                         {!isExpanded && validCount > 0 && (
-                          <div className="flex max-w-xs flex-wrap gap-1.5">
-                            {entry.candidates
-                              .filter((c) => c.title.trim())
-                              .map((c, idx) => (
-                                <span
-                                  key={idx}
-                                  className="max-w-[140px] truncate border border-[#171614]/15 bg-[#f6f3ec] px-2 py-1 text-xs font-medium text-[#171614]"
-                                >
+                          <div className="flex items-center gap-2">
+                            {validCandidates.map((c, idx) => (
+                              <div key={idx} className="flex items-center gap-2 rounded-xl border border-white/15 bg-[#0c0d10]/80 p-1.5 pr-3">
+                                <AnimeCover src={c.coverUrl} title={c.title} size="sm" className="h-12 w-9 shrink-0 rounded-md" />
+                                <span className="hidden max-w-[110px] truncate text-xs font-medium text-white sm:inline">
                                   {c.title}
                                 </span>
-                              ))}
+                              </div>
+                            ))}
                           </div>
                         )}
-                        <span className="border border-[#171614]/25 bg-[#f6f3ec] px-3 py-1.5 text-xs font-medium text-[#171614]">
+                        <span className="rounded-xl border border-white/20 bg-white/[0.08] px-4 py-2 text-sm font-medium text-white">
                           {isExpanded ? "收起" : validCount > 0 ? "修改" : "选择候选"}
                         </span>
                       </div>
@@ -575,27 +604,28 @@ export default function CeremonyPage({ params }: { params: { id: string } }) {
 
                     {/* Expanded Drawer */}
                     {isExpanded && (
-                      <div className="space-y-5 border-t border-[#171614]/12 bg-[#f6f3ec]/70 p-4 sm:p-5">
+                      <div className="relative z-10 space-y-6 border-t border-white/10 bg-[#0c0d10]/85 p-5 sm:p-6">
                         {entry.skipped ? (
-                          <div className="flex flex-wrap items-center justify-between gap-3 border border-[#171614]/15 bg-[#fffdf9] p-4 text-xs text-[#57534e]">
+                          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#14161b] p-4 text-sm text-zinc-300">
                             <span>你已跳过这个奖项。</span>
                             <button
                               type="button"
                               disabled={!canEdit || busy}
                               onClick={() => updateEntry({ awardId: award.id, skipped: false, candidates: [] })}
-                              className="border border-[#171614] bg-[#171614] px-3 py-1.5 font-medium text-[#f6f3ec]"
+                              className="rounded-xl bg-white px-4 py-2 text-xs font-semibold text-zinc-950"
                             >
                               取消跳过，开始提名
                             </button>
                           </div>
                         ) : (
                           <>
-                            {/* Search & One-click Group Suggestions */}
+                            {/* Poster-first Picker */}
                             <EditorialCandidatePicker
                               ceremonyId={data.id}
                               award={award}
                               assisted={data.nominationMode === "ASSISTED"}
                               initial={suggestions}
+                              myAnime={myAnime}
                               selected={entry.candidates}
                               accentColor={theme.accent}
                               disabled={
@@ -615,116 +645,183 @@ export default function CeremonyPage({ params }: { params: { id: string } }) {
                                     : [...entry.candidates, candidate];
                                 if (next.length > 3) return;
                                 updateEntry({ ...entry, skipped: false, candidates: next });
+                                // If scene/music placeholder title ends with " · ", open inline edit for convenience
+                                if (candidate.title.endsWith(" · ")) {
+                                  setEditingKey(`${award.id}:${next.length - 1}`);
+                                }
                               }}
                             />
 
-                            {/* Selected Candidates */}
-                            <div className="space-y-2.5">
-                              <div className="flex items-center justify-between text-xs">
-                                <span className="font-semibold text-[#171614]">
-                                  已选候选（{entry.candidates.length} / 3）
+                            {/* Selected Candidates Showcase (Poster Cards, not raw inputs!) */}
+                            <div className="space-y-3 border-t border-white/10 pt-5">
+                              <div className="flex items-center justify-between text-sm">
+                                <span className="font-semibold text-white">
+                                  我已提名（{entry.candidates.length} / 3）
                                 </span>
                                 {entry.candidates.length < 3 && (
                                   <button
                                     type="button"
                                     disabled={!canEdit || busy}
-                                    onClick={() =>
-                                      updateEntry({ ...entry, skipped: false, candidates: [...entry.candidates, emptyCandidate()] })
-                                    }
-                                    className="border border-[#171614]/25 bg-[#fffdf9] px-3 py-1 text-xs font-medium text-[#171614] hover:border-[#171614]"
+                                    onClick={() => {
+                                      const nextList = [...entry.candidates, emptyCandidate()];
+                                      updateEntry({ ...entry, skipped: false, candidates: nextList });
+                                      setEditingKey(`${award.id}:${nextList.length - 1}`);
+                                    }}
+                                    className="rounded-xl border border-white/15 bg-white/[0.05] px-3.5 py-1.5 text-xs font-medium text-zinc-200 hover:border-white/30 hover:text-white"
                                   >
-                                    + 手动添加候选
+                                    + 手动填写候选
                                   </button>
                                 )}
                               </div>
 
-                              {entry.candidates.map((cand, cIdx) => (
-                                <div key={`${award.id}-${cIdx}`} className="border border-[#171614]/15 bg-[#fffdf9] p-3.5">
-                                  <div className="flex flex-wrap items-center justify-between gap-2">
-                                    <span className="font-mono text-xs font-bold text-[#b93a32]">候选 {cIdx + 1}</span>
-                                    <button
-                                      type="button"
-                                      disabled={!canEdit || busy}
-                                      onClick={() =>
-                                        updateEntry({ ...entry, candidates: entry.candidates.filter((_, i) => i !== cIdx) })
-                                      }
-                                      className="text-xs text-[#8a847b] hover:text-[#b93a32]"
-                                    >
-                                      移除
-                                    </button>
-                                  </div>
-                                  <div className="mt-2 grid gap-2.5 sm:grid-cols-2">
-                                    <input
-                                      maxLength={150}
-                                      readOnly={!!cand.reference}
-                                      disabled={!canEdit || busy}
-                                      className="min-h-10 w-full rounded-none border border-[#171614]/20 bg-[#f6f3ec]/50 px-3 py-1.5 text-sm text-[#171614]"
-                                      placeholder="候选名称（作品、角色、OP 或人员）"
-                                      value={cand.title}
-                                      onChange={(e) =>
-                                        updateEntry({
-                                          ...entry,
-                                          candidates: entry.candidates.map((c, i) => (i === cIdx ? { ...c, title: e.target.value } : c))
-                                        })
-                                      }
-                                    />
-                                    <input
-                                      maxLength={150}
-                                      disabled={!canEdit || busy}
-                                      className="min-h-10 w-full rounded-none border border-[#171614]/20 bg-[#f6f3ec]/50 px-3 py-1.5 text-sm text-[#171614]"
-                                      placeholder="所属作品（选填）"
-                                      value={cand.workTitle}
-                                      onChange={(e) =>
-                                        updateEntry({
-                                          ...entry,
-                                          candidates: entry.candidates.map((c, i) => (i === cIdx ? { ...c, workTitle: e.target.value } : c))
-                                        })
-                                      }
-                                    />
-                                  </div>
-                                  <details className="mt-2 text-xs text-[#57534e]">
-                                    <summary className="cursor-pointer py-1 hover:text-[#171614]">
-                                      补充推荐理由或片段链接（选填）
-                                    </summary>
-                                    <div className="mt-2 space-y-2">
-                                      <textarea
-                                        rows={2}
-                                        maxLength={1000}
-                                        disabled={!canEdit || busy}
-                                        className="w-full rounded-none border border-[#171614]/20 bg-[#f6f3ec]/50 px-3 py-2 text-xs text-[#171614]"
-                                        placeholder="简短写一句推荐理由"
-                                        value={cand.reason}
-                                        onChange={(e) =>
-                                          updateEntry({
-                                            ...entry,
-                                            candidates: entry.candidates.map((c, i) => (i === cIdx ? { ...c, reason: e.target.value } : c))
-                                          })
-                                        }
-                                      />
-                                      <input
-                                        type="url"
-                                        maxLength={1000}
-                                        disabled={!canEdit || busy}
-                                        className="min-h-9 w-full rounded-none border border-[#171614]/20 bg-[#f6f3ec]/50 px-3 py-1.5 text-xs text-[#171614]"
-                                        placeholder="相关片段或歌曲链接 https://…"
-                                        value={cand.mediaUrl}
-                                        onChange={(e) =>
-                                          updateEntry({
-                                            ...entry,
-                                            candidates: entry.candidates.map((c, i) => (i === cIdx ? { ...c, mediaUrl: e.target.value } : c))
-                                          })
-                                        }
-                                      />
-                                    </div>
-                                  </details>
+                              {entry.candidates.length > 0 && (
+                                <div className="grid gap-3 sm:grid-cols-3">
+                                  {entry.candidates.map((cand, cIdx) => {
+                                    const cardKey = `${award.id}:${cIdx}`;
+                                    const isEditingCard = editingKey === cardKey || !cand.title.trim();
+                                    return (
+                                      <div
+                                        key={cardKey}
+                                        className="overflow-hidden rounded-2xl border border-white/15 bg-[#14161b]"
+                                      >
+                                        {!isEditingCard ? (
+                                          <div className="flex flex-col">
+                                            <div className="relative aspect-[3/4] w-full bg-[#0f1115]">
+                                              {cand.coverUrl ? (
+                                                <AnimeCover src={cand.coverUrl} title={cand.title} size="md" className="h-full w-full rounded-none border-0" />
+                                              ) : (
+                                                <div
+                                                  className="flex h-full w-full flex-col justify-between p-4"
+                                                  style={{ background: theme.gradient }}
+                                                >
+                                                  <span className="font-mono text-xs" style={{ color: theme.accent }}>
+                                                    #{cIdx + 1} · {award.category}
+                                                  </span>
+                                                  <p className="awards-display-font line-clamp-4 text-lg font-bold text-white">
+                                                    {cand.title}
+                                                  </p>
+                                                  <span className="text-xs text-zinc-400">{cand.workTitle || award.title}</span>
+                                                </div>
+                                              )}
+                                              <span className="absolute left-2 top-2 z-20 rounded-md bg-black/75 px-2 py-0.5 font-mono text-xs font-bold text-white">
+                                                #{cIdx + 1}
+                                              </span>
+                                            </div>
+                                            <div className="p-3.5">
+                                              <p className="line-clamp-2 text-sm font-bold text-white">{cand.title}</p>
+                                              {cand.workTitle && <p className="mt-0.5 truncate text-xs text-zinc-400">{cand.workTitle}</p>}
+                                              {cand.reason && <p className="mt-2 line-clamp-2 text-xs text-zinc-300">“{cand.reason}”</p>}
+                                              <div className="mt-3 flex items-center justify-between gap-2 border-t border-white/[0.08] pt-2.5 text-xs">
+                                                <button
+                                                  type="button"
+                                                  disabled={!canEdit || busy}
+                                                  onClick={() => setEditingKey(cardKey)}
+                                                  className="text-zinc-300 hover:text-white"
+                                                >
+                                                  编辑 / 写理由
+                                                </button>
+                                                <button
+                                                  type="button"
+                                                  disabled={!canEdit || busy}
+                                                  onClick={() =>
+                                                    updateEntry({ ...entry, candidates: entry.candidates.filter((_, i) => i !== cIdx) })
+                                                  }
+                                                  className="text-zinc-500 hover:text-rose-300"
+                                                >
+                                                  移除
+                                                </button>
+                                              </div>
+                                            </div>
+                                          </div>
+                                        ) : (
+                                          <div className="space-y-3 p-4">
+                                            <div className="flex items-center justify-between text-xs">
+                                              <span className="font-mono font-bold" style={{ color: theme.accent }}>编辑候选 {cIdx + 1}</span>
+                                              <div className="flex gap-2">
+                                                {cand.title.trim() && (
+                                                  <button type="button" onClick={() => setEditingKey(null)} className="text-white">完成</button>
+                                                )}
+                                                <button
+                                                  type="button"
+                                                  disabled={!canEdit || busy}
+                                                  onClick={() => {
+                                                    setEditingKey(null);
+                                                    updateEntry({ ...entry, candidates: entry.candidates.filter((_, i) => i !== cIdx) });
+                                                  }}
+                                                  className="text-rose-300"
+                                                >
+                                                  移除
+                                                </button>
+                                              </div>
+                                            </div>
+                                            <input
+                                              maxLength={150}
+                                              readOnly={!!cand.reference}
+                                              disabled={!canEdit || busy}
+                                              className="anime-field"
+                                              placeholder="候选名称（作品、角色、单集或曲名）"
+                                              value={cand.title}
+                                              onChange={(e) =>
+                                                updateEntry({
+                                                  ...entry,
+                                                  candidates: entry.candidates.map((c, i) => (i === cIdx ? { ...c, title: e.target.value } : c))
+                                                })
+                                              }
+                                            />
+                                            <input
+                                              maxLength={150}
+                                              disabled={!canEdit || busy}
+                                              className="anime-field"
+                                              placeholder="所属作品（选填）"
+                                              value={cand.workTitle}
+                                              onChange={(e) =>
+                                                updateEntry({
+                                                  ...entry,
+                                                  candidates: entry.candidates.map((c, i) => (i === cIdx ? { ...c, workTitle: e.target.value } : c))
+                                                })
+                                              }
+                                            />
+                                            <textarea
+                                              rows={2}
+                                              maxLength={1000}
+                                              disabled={!canEdit || busy}
+                                              className="anime-field"
+                                              placeholder="推荐理由（选填）"
+                                              value={cand.reason}
+                                              onChange={(e) =>
+                                                updateEntry({
+                                                  ...entry,
+                                                  candidates: entry.candidates.map((c, i) => (i === cIdx ? { ...c, reason: e.target.value } : c))
+                                                })
+                                              }
+                                            />
+                                            <input
+                                              type="url"
+                                              maxLength={1000}
+                                              disabled={!canEdit || busy}
+                                              className="anime-field"
+                                              placeholder="片段或歌曲链接 https://…（选填）"
+                                              value={cand.mediaUrl}
+                                              onChange={(e) =>
+                                                updateEntry({
+                                                  ...entry,
+                                                  candidates: entry.candidates.map((c, i) => (i === cIdx ? { ...c, mediaUrl: e.target.value } : c))
+                                                })
+                                              }
+                                            />
+                                          </div>
+                                        )}
+                                      </div>
+                                    );
+                                  })}
                                 </div>
-                              ))}
+                              )}
                             </div>
                           </>
                         )}
 
                         {/* Bottom Action Row */}
-                        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#171614]/12 pt-3 text-xs">
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-4 text-sm">
                           <button
                             type="button"
                             disabled={!canEdit || busy}
@@ -734,7 +831,7 @@ export default function CeremonyPage({ params }: { params: { id: string } }) {
                               if (nextAward) jumpToAward(nextAward.id, true);
                               else setExpandedId("");
                             }}
-                            className="border border-[#171614]/20 bg-[#fffdf9] px-3 py-1.5 text-[#57534e] hover:border-[#171614] hover:text-[#171614]"
+                            className="rounded-xl border border-white/15 bg-white/[0.04] px-4 py-2 text-xs font-medium text-zinc-300 hover:border-white/30 hover:text-white"
                           >
                             跳过此奖项
                           </button>
@@ -742,7 +839,7 @@ export default function CeremonyPage({ params }: { params: { id: string } }) {
                             <button
                               type="button"
                               onClick={() => setExpandedId("")}
-                              className="border border-[#171614]/20 bg-[#fffdf9] px-3 py-1.5 text-[#171614]"
+                              className="rounded-xl border border-white/15 px-4 py-2 text-xs text-zinc-300 hover:text-white"
                             >
                               收起
                             </button>
@@ -750,7 +847,7 @@ export default function CeremonyPage({ params }: { params: { id: string } }) {
                               <button
                                 type="button"
                                 onClick={() => jumpToAward(nextAward.id, true)}
-                                className="bg-[#171614] px-3.5 py-1.5 font-medium text-[#f6f3ec] hover:bg-[#b93a32]"
+                                className="rounded-xl bg-white px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-rose-100"
                               >
                                 下一项 ↓
                               </button>
@@ -765,33 +862,36 @@ export default function CeremonyPage({ params }: { params: { id: string } }) {
             </div>
 
             {/* Right Sticky Quick-Jump Index (Desktop) */}
-            <aside className="sticky top-28 hidden max-h-[calc(100dvh-8rem)] overflow-y-auto border border-[#171614]/15 bg-[#fffdf9] p-3.5 lg:block">
-              <p className="border-b border-[#171614]/12 pb-2 font-mono text-[11px] font-bold tracking-wider text-[#57534e]">
-                INDEX · 快速跳转
+            <aside className="sticky top-32 hidden max-h-[calc(100dvh-9rem)] overflow-y-auto rounded-2xl border border-white/10 bg-[#14161b] p-4 lg:block">
+              <p className="border-b border-white/10 pb-2.5 font-mono text-xs font-semibold tracking-wider text-zinc-400">
+                快速跳转
               </p>
-              <nav aria-label="奖项目录" className="mt-2 space-y-0.5">
+              <nav aria-label="奖项目录" className="mt-2 space-y-1">
                 {data.awards.map((a, idx) => {
                   const e = entries.find((item) => item.awardId === a.id);
                   const filled = Boolean(e?.candidates.some((c) => c.title.trim()));
                   const skipped = Boolean(e?.skipped);
                   const active = expandedId === a.id;
+                  const theme = getCategoryTheme(a.category);
                   return (
                     <button
                       key={a.id}
                       type="button"
                       onClick={() => jumpToAward(a.id, true)}
-                      className={`flex w-full items-center justify-between gap-2 px-2 py-1.5 text-left text-xs transition-colors ${
-                        active ? "bg-[#171614] text-[#f6f3ec]" : "text-[#57534e] hover:bg-[#f6f3ec] hover:text-[#171614]"
+                      className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs transition-colors ${
+                        active ? "bg-white font-semibold text-zinc-950" : "text-zinc-300 hover:bg-white/[0.06] hover:text-white"
                       }`}
                     >
                       <span className="truncate">
-                        <span className="mr-1.5 font-mono text-[10px] opacity-60">{String(idx + 1).padStart(2, "0")}</span>
+                        <span className="mr-1.5 font-mono opacity-60">{String(idx + 1).padStart(2, "0")}</span>
                         {a.title.replace(/^年度/, "")}
                       </span>
                       <span
-                        className={`h-2 w-2 shrink-0 rounded-full ${
-                          filled ? "bg-[#b93a32]" : skipped ? "bg-[#8a847b]" : "border border-current opacity-40"
-                        }`}
+                        className="h-2 w-2 shrink-0 rounded-full"
+                        style={{
+                          backgroundColor: filled ? theme.accent : skipped ? "#71717a" : "transparent",
+                          border: filled || skipped ? "none" : "1px solid rgba(255,255,255,0.28)"
+                        }}
                       />
                     </button>
                   );
@@ -805,9 +905,9 @@ export default function CeremonyPage({ params }: { params: { id: string } }) {
         {tab === "published" && (
           <section className="space-y-4">
             {!data.published.length ? (
-              <div className="border border-dashed border-[#171614]/25 bg-[#fffdf9] p-10 text-center">
-                <h2 className="text-base font-bold text-[#171614]">正式入围名单尚未公布</h2>
-                <p className="mt-2 text-xs text-[#57534e]">待征集截止并由组织者确认后，将在此公开发布。</p>
+              <div className="rounded-2xl border border-dashed border-white/15 bg-[#14161b] p-10 text-center">
+                <h2 className="awards-display-font text-lg font-bold text-white">正式入围名单尚未公布</h2>
+                <p className="mt-2 text-sm text-zinc-400">待征集截止并由组织者确认后，将在此公开发布。</p>
               </div>
             ) : (
               <div className="space-y-4">
@@ -817,26 +917,26 @@ export default function CeremonyPage({ params }: { params: { id: string } }) {
                   return (
                     <article
                       key={award.id}
-                      className="border border-[#171614]/15 bg-[#fffdf9] p-5"
-                      style={{ borderLeftWidth: 4, borderLeftColor: theme.accent }}
+                      className="rounded-2xl border border-white/10 p-6"
+                      style={{ background: theme.gradient, borderColor: theme.border }}
                     >
                       <div className="flex items-center gap-2 text-xs">
-                        <span className="font-mono text-[#8a847b]">{String(idx + 1).padStart(2, "0")}</span>
+                        <span className="font-mono text-zinc-400">{String(idx + 1).padStart(2, "0")}</span>
                         <span className="font-semibold" style={{ color: theme.accent }}>{award.category}</span>
                       </div>
-                      <h2 className="mt-1 text-lg font-bold text-[#171614]">{award.title}</h2>
+                      <h2 className="awards-display-font mt-1.5 text-xl font-bold text-white">{award.title}</h2>
                       {list.length ? (
-                        <div className="mt-3 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                           {list.map((c) => (
-                            <div key={c.key} className="border border-[#171614]/12 bg-[#f6f3ec] p-3.5">
-                              <p className="text-sm font-bold text-[#171614]">{c.title}</p>
-                              {c.workTitle && <p className="mt-0.5 text-xs text-[#57534e]">{c.workTitle}</p>}
+                            <div key={c.key} className="rounded-xl border border-white/10 bg-[#0c0d10]/80 p-3.5">
+                              <p className="text-sm font-bold text-white">{c.title}</p>
+                              {c.workTitle && <p className="mt-1 text-xs text-zinc-400">{c.workTitle}</p>}
                               {c.reference && (
                                 <a
                                   href={referenceUrl(c.reference)}
                                   target="_blank"
                                   rel="noopener noreferrer"
-                                  className="mt-2 inline-block text-[11px] text-[#8a847b] hover:text-[#171614] hover:underline"
+                                  className="mt-2 inline-block text-xs text-zinc-400 hover:text-white hover:underline"
                                 >
                                   Bangumi 资料 ↗
                                 </a>
@@ -845,7 +945,7 @@ export default function CeremonyPage({ params }: { params: { id: string } }) {
                           ))}
                         </div>
                       ) : (
-                        <p className="mt-2 text-xs text-[#8a847b]">本项暂未设入围</p>
+                        <p className="mt-2 text-sm text-zinc-500">本项暂未设入围</p>
                       )}
                     </article>
                   );
@@ -858,38 +958,36 @@ export default function CeremonyPage({ params }: { params: { id: string } }) {
         {/* Organizer Tab */}
         {tab === "organizer" && data.organizer && (
           <section className="grid items-start gap-5 lg:grid-cols-[240px_minmax(0,1fr)]">
-            <aside className="border border-[#171614]/15 bg-[#fffdf9] p-4">
-              <p className="mb-2 font-mono text-xs font-bold text-[#57534e]">选择奖项整理</p>
+            <aside className="rounded-2xl border border-white/10 bg-[#14161b] p-4">
+              <p className="mb-2.5 text-xs font-semibold text-zinc-400">选择奖项整理</p>
               <div className="max-h-[60dvh] space-y-1 overflow-y-auto">
                 {data.awards.map((a) => (
                   <button
                     key={a.id}
                     type="button"
                     onClick={() => { setOrganizerAwardId(a.id); setCandidatePage(1); }}
-                    className={`flex w-full items-center justify-between gap-2 px-2.5 py-2 text-left text-xs ${
-                      orgAward.id === a.id ? "bg-[#171614] text-[#f6f3ec]" : "text-[#57534e] hover:bg-[#f6f3ec]"
+                    className={`flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-xs ${
+                      orgAward.id === a.id ? "bg-white font-semibold text-zinc-950" : "text-zinc-300 hover:bg-white/[0.06]"
                     }`}
                   >
                     <span className="truncate">{a.title.replace(/^年度/, "")}</span>
-                    <span className="shrink-0 font-mono text-[10px]">
-                      {shortlist[a.id]?.length ?? 0}
-                    </span>
+                    <span className="shrink-0 font-mono">{shortlist[a.id]?.length ?? 0}</span>
                   </button>
                 ))}
               </div>
             </aside>
 
-            <div className="space-y-4 border border-[#171614]/15 bg-[#fffdf9] p-5">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#171614]/12 pb-3">
+            <div className="space-y-4 rounded-2xl border border-white/10 bg-[#14161b] p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3">
                 <div>
-                  <p className="text-xs text-[#57534e]">{orgAward.category}</p>
-                  <h2 className="text-lg font-bold text-[#171614]">{orgAward.title}</h2>
+                  <p className="text-xs text-zinc-400">{orgAward.category}</p>
+                  <h2 className="awards-display-font text-xl font-bold text-white">{orgAward.title}</h2>
                 </div>
                 <div className="flex flex-wrap gap-2 text-xs">
-                  <button type="button" onClick={() => exportSummary(false)} className="border border-[#171614]/20 px-3 py-1.5 hover:border-[#171614]">
+                  <button type="button" onClick={() => exportSummary(false)} className="rounded-lg border border-white/15 px-3 py-1.5 text-zinc-200 hover:border-white/30">
                     候选汇总 CSV
                   </button>
-                  <button type="button" onClick={() => exportSummary(true)} className="border border-[#171614]/20 px-3 py-1.5 hover:border-[#171614]">
+                  <button type="button" onClick={() => exportSummary(true)} className="rounded-lg border border-white/15 px-3 py-1.5 text-zinc-200 hover:border-white/30">
                     提名明细 CSV
                   </button>
                   {data.status === "OPEN" && (
@@ -897,7 +995,7 @@ export default function CeremonyPage({ params }: { params: { id: string } }) {
                       type="button"
                       disabled={busy}
                       onClick={() => void organize("freeze")}
-                      className="bg-[#171614] px-3 py-1.5 font-medium text-[#f6f3ec] hover:bg-[#b93a32]"
+                      className="rounded-lg bg-white px-3.5 py-1.5 font-semibold text-zinc-950 hover:bg-rose-100"
                     >
                       结束征集，整理入围
                     </button>
@@ -905,17 +1003,17 @@ export default function CeremonyPage({ params }: { params: { id: string } }) {
                 </div>
               </div>
 
-              <p className="text-xs text-[#57534e]">
+              <p className="text-sm text-zinc-400">
                 本项 {orgSummary?.participantCount ?? 0} 人提名，{orgSummary?.skippedCount ?? 0} 人跳过。每项最多勾选 12 位入围。
               </p>
 
               <div className="space-y-2.5">
                 {orgSummary?.candidates.slice((candidatePage - 1) * 8, candidatePage * 8).map((candidate) => (
-                  <div key={candidate.key} className="border border-[#171614]/12 bg-[#f6f3ec]/60 p-3.5">
+                  <div key={candidate.key} className="rounded-xl border border-white/10 bg-[#0c0d10]/70 p-3.5">
                     <label className="flex items-center gap-3 text-sm">
                       <input
                         type="checkbox"
-                        className="h-4 w-4 accent-[#b93a32]"
+                        className="h-4 w-4 accent-rose-400"
                         disabled={busy || data.status !== "FROZEN"}
                         checked={shortlist[orgAward.id]?.includes(candidate.key) ?? false}
                         onChange={(e) => {
@@ -931,21 +1029,22 @@ export default function CeremonyPage({ params }: { params: { id: string } }) {
                           setShortlistDirty(true);
                         }}
                       />
+                      <AnimeCover src={candidate.coverUrl} title={candidate.title} size="sm" className="h-12 w-9 shrink-0 rounded-md" />
                       <span className="min-w-0 flex-1">
-                        <strong className="text-[#171614]">{candidate.title}</strong>
-                        {candidate.workTitle && <span className="ml-2 text-xs text-[#57534e]">{candidate.workTitle}</span>}
+                        <strong className="text-white">{candidate.title}</strong>
+                        {candidate.workTitle && <span className="ml-2 text-xs text-zinc-400">{candidate.workTitle}</span>}
                       </span>
-                      <span className="shrink-0 font-mono text-xs font-bold text-[#b93a32]">{candidate.count} 票</span>
+                      <span className="shrink-0 font-mono text-sm font-bold text-rose-300">{candidate.count} 票</span>
                     </label>
-                    <details className="mt-2 text-xs text-[#57534e]">
+                    <details className="mt-2 text-xs text-zinc-400">
                       <summary className="cursor-pointer py-1">查看提名理由与素材</summary>
                       <div className="mt-2 space-y-1.5">
                         {candidate.supporters.map((s, i) => (
-                          <div key={i} className="border border-[#171614]/10 bg-[#fffdf9] p-2.5">
-                            <p className="font-medium text-[#171614]">{s.name}</p>
-                            <p className="mt-1 whitespace-pre-wrap">{s.reason || "未填写理由"}</p>
+                          <div key={i} className="rounded-lg bg-white/[0.04] p-2.5">
+                            <p className="font-medium text-zinc-200">{s.name}</p>
+                            <p className="mt-1 whitespace-pre-wrap text-zinc-300">{s.reason || "未填写理由"}</p>
                             {s.mediaUrl && (
-                              <a className="mt-1 inline-block text-[#b93a32] underline" target="_blank" rel="noopener noreferrer" href={s.mediaUrl}>
+                              <a className="mt-1 inline-block text-rose-300 underline" target="_blank" rel="noopener noreferrer" href={s.mediaUrl}>
                                 打开素材链接 ↗
                               </a>
                             )}
@@ -956,23 +1055,23 @@ export default function CeremonyPage({ params }: { params: { id: string } }) {
                   </div>
                 ))}
                 {!orgSummary?.candidates.length && (
-                  <p className="py-8 text-center text-xs text-[#8a847b]">本项暂无正式提交的提名。</p>
+                  <p className="py-8 text-center text-sm text-zinc-500">本项暂无正式提交的提名。</p>
                 )}
               </div>
 
               {(orgSummary?.candidates.length ?? 0) > 8 && (
                 <div className="flex items-center justify-between text-xs">
-                  <button type="button" disabled={candidatePage === 1} onClick={() => setCandidatePage((p) => p - 1)} className="border border-[#171614]/20 px-3 py-1 disabled:opacity-40">
+                  <button type="button" disabled={candidatePage === 1} onClick={() => setCandidatePage((p) => p - 1)} className="rounded-lg border border-white/15 px-3 py-1.5 disabled:opacity-40">
                     上一页
                   </button>
-                  <span className="font-mono text-[#57534e]">
+                  <span className="font-mono text-zinc-400">
                     {candidatePage} / {Math.ceil((orgSummary?.candidates.length ?? 0) / 8)}
                   </span>
                   <button
                     type="button"
                     disabled={candidatePage * 8 >= (orgSummary?.candidates.length ?? 0)}
                     onClick={() => setCandidatePage((p) => p + 1)}
-                    className="border border-[#171614]/20 px-3 py-1 disabled:opacity-40"
+                    className="rounded-lg border border-white/15 px-3 py-1.5 disabled:opacity-40"
                   >
                     下一页
                   </button>
@@ -980,23 +1079,23 @@ export default function CeremonyPage({ params }: { params: { id: string } }) {
               )}
 
               {data.status === "FROZEN" && (
-                <div className="space-y-3 border-t border-[#171614]/15 pt-4">
-                  <div className="flex flex-wrap gap-2 text-xs">
-                    <button type="button" disabled={busy} onClick={() => void organize("save")} className="border border-[#171614]/25 px-4 py-2 font-medium">
+                <div className="space-y-3 border-t border-white/10 pt-4">
+                  <div className="flex flex-wrap gap-2 text-sm">
+                    <button type="button" disabled={busy} onClick={() => void organize("save")} className="rounded-xl border border-white/20 px-4 py-2 font-medium text-zinc-200">
                       保存入围草案
                     </button>
-                    <button type="button" disabled={busy} onClick={() => void organize("publish")} className="bg-[#b93a32] px-4 py-2 font-semibold text-white">
+                    <button type="button" disabled={busy} onClick={() => void organize("publish")} className="rounded-xl bg-rose-500 px-4 py-2 font-semibold text-white">
                       公布本届入围名单
                     </button>
                   </div>
-                  <details className="text-xs text-[#57534e]">
+                  <details className="text-xs text-zinc-400">
                     <summary className="cursor-pointer py-1">合并重复候选</summary>
                     <div className="mt-2 grid gap-2 sm:grid-cols-2">
-                      <select className="border border-[#171614]/20 bg-[#f6f3ec] p-2 text-[#171614]" value={mergeFrom} onChange={(e) => setMergeFrom(e.target.value)}>
+                      <select className="anime-field" value={mergeFrom} onChange={(e) => setMergeFrom(e.target.value)}>
                         <option value="">来源候选</option>
                         {orgSummary?.candidates.map((c) => <option key={c.key} value={c.key}>{c.title}</option>)}
                       </select>
-                      <select className="border border-[#171614]/20 bg-[#f6f3ec] p-2 text-[#171614]" value={mergeTo} onChange={(e) => setMergeTo(e.target.value)}>
+                      <select className="anime-field" value={mergeTo} onChange={(e) => setMergeTo(e.target.value)}>
                         <option value="">合并到</option>
                         {orgSummary?.candidates.filter((c) => c.key !== mergeFrom).map((c) => <option key={c.key} value={c.key}>{c.title}</option>)}
                       </select>
@@ -1005,7 +1104,7 @@ export default function CeremonyPage({ params }: { params: { id: string } }) {
                       type="button"
                       disabled={busy || !mergeFrom || !mergeTo || shortlistDirty}
                       onClick={() => void merge()}
-                      className="mt-2 bg-[#171614] px-3 py-1.5 text-[#f6f3ec] disabled:opacity-40"
+                      className="mt-2 rounded-xl bg-white px-4 py-2 text-xs font-semibold text-zinc-950 disabled:opacity-40"
                     >
                       确认合并
                     </button>
@@ -1013,14 +1112,14 @@ export default function CeremonyPage({ params }: { params: { id: string } }) {
                 </div>
               )}
 
-              <details className="border-t border-[#171614]/12 pt-3 text-xs text-[#57534e]">
+              <details className="border-t border-white/10 pt-3 text-xs text-zinc-400">
                 <summary className="cursor-pointer py-1">成员管理与删除活动</summary>
                 <div className="mt-3 space-y-4">
                   <AwardMembers id={data.id} />
-                  <div className="border border-[#b93a32]/30 bg-[#f9e7e5]/50 p-3">
-                    <p className="font-semibold text-[#8f2822]">永久删除活动</p>
+                  <div className="rounded-xl border border-rose-400/30 bg-rose-500/10 p-3.5">
+                    <p className="font-semibold text-rose-200">永久删除活动</p>
                     <input
-                      className="mt-2 w-full border border-[#b93a32]/30 bg-[#fffdf9] px-3 py-1.5 text-xs text-[#171614]"
+                      className="anime-field mt-2"
                       placeholder={`输入「${data.title}」确认删除`}
                       value={deleteTitle}
                       onChange={(e) => setDeleteTitle(e.target.value)}
@@ -1029,7 +1128,7 @@ export default function CeremonyPage({ params }: { params: { id: string } }) {
                       type="button"
                       disabled={busy || deleteTitle !== data.title}
                       onClick={() => void removeCeremony()}
-                      className="mt-2 bg-[#b93a32] px-3 py-1.5 text-xs font-medium text-white disabled:opacity-40"
+                      className="mt-2 rounded-xl bg-rose-500 px-4 py-2 text-xs font-semibold text-white disabled:opacity-40"
                     >
                       确认永久删除
                     </button>

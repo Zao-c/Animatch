@@ -2,13 +2,13 @@ import { AppError } from "./app-error";
 
 export type AwardDefinition = { id: string; category: string; title: string };
 export type NomineeReference = { kind: "subject" | "person" | "character"; id: number };
-export type Nominee = { title: string; workTitle: string; reason: string; mediaUrl: string; reference?: NomineeReference };
-export type SuggestedNominee = Pick<Nominee, "title" | "workTitle" | "reference"> & { key: string };
+export type Nominee = { title: string; workTitle: string; reason: string; mediaUrl: string; coverUrl?: string; reference?: NomineeReference };
+export type SuggestedNominee = Pick<Nominee, "title" | "workTitle" | "coverUrl" | "reference"> & { key: string };
 export type NominationEntry = { awardId: string; skipped: boolean; candidates: Nominee[] };
 export type Shortlist = Record<string, string[]>;
 export type NominationSummary = {
   awardId: string; participantCount: number; skippedCount: number;
-  candidates: { key: string; title: string; workTitle: string; reference?: NomineeReference; count: number;
+  candidates: { key: string; title: string; workTitle: string; coverUrl?: string; reference?: NomineeReference; count: number;
     supporters: { name: string; reason: string; mediaUrl: string }[] }[];
 };
 
@@ -86,8 +86,10 @@ export function parseEntries(value: unknown, awards: AwardDefinition[], draft = 
     const keys = new Set<string>();
     const candidates = entry.candidates.map((rawCandidate) => {
       const candidate = objectInput(rawCandidate);
+      const rawCover = text(candidate.coverUrl, 1000, "封面链接");
+      const safeCover = rawCover && (/^https?:\/\//i.test(rawCover) || rawCover.startsWith("/")) ? rawCover : undefined;
       const nominee: Nominee = { title: text(candidate.title, 150, "候选名称", !draft), workTitle: text(candidate.workTitle, 150, "所属作品"),
-        reason: text(candidate.reason, 1000, "提名理由"), mediaUrl: text(candidate.mediaUrl, 1000, "素材链接") };
+        reason: text(candidate.reason, 1000, "提名理由"), mediaUrl: text(candidate.mediaUrl, 1000, "素材链接"), ...(safeCover ? { coverUrl: safeCover } : {}) };
       if (candidate.reference !== undefined) {
         const ref = objectInput(candidate.reference);
         const kind = referenceKindForAward(awards.find((a) => a.id === entry.awardId)!);
@@ -126,7 +128,8 @@ export function summarizeNominations(awards: AwardDefinition[], ballots: { name:
         const key = nomineeKey(candidate);
         if (seen.has(key)) continue;
         seen.add(key);
-        const current = map.get(key) ?? { key, title: candidate.title, workTitle: candidate.workTitle, ...(candidate.reference ? { reference: candidate.reference } : {}), count: 0, supporters: [] };
+        const current = map.get(key) ?? { key, title: candidate.title, workTitle: candidate.workTitle, ...(candidate.coverUrl ? { coverUrl: candidate.coverUrl } : {}), ...(candidate.reference ? { reference: candidate.reference } : {}), count: 0, supporters: [] };
+        if (!current.coverUrl && candidate.coverUrl) current.coverUrl = candidate.coverUrl;
         current.count++;
         current.supporters.push({ name: ballot.name, reason: candidate.reason, mediaUrl: candidate.mediaUrl });
         map.set(key, current);
@@ -137,7 +140,7 @@ export function summarizeNominations(awards: AwardDefinition[], ballots: { name:
 }
 export function nominationSuggestions(summaries: NominationSummary[]) {
   // Names are intentionally shared. Alphabetical order does not reveal nomination popularity.
-  return summaries.map((s) => ({ awardId: s.awardId, candidates: s.candidates.map((c): SuggestedNominee => ({ key: c.key, title: c.title, workTitle: c.workTitle, ...(c.reference ? { reference: c.reference } : {}) }))
+  return summaries.map((s) => ({ awardId: s.awardId, candidates: s.candidates.map((c): SuggestedNominee => ({ key: c.key, title: c.title, workTitle: c.workTitle, ...(c.coverUrl ? { coverUrl: c.coverUrl } : {}), ...(c.reference ? { reference: c.reference } : {}) }))
     .sort((a, b) => a.title.localeCompare(b.title, "zh-CN") || a.key.localeCompare(b.key)) }));
 }
 export function parseShortlist(value: unknown, summaries: NominationSummary[]): Shortlist {

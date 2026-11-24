@@ -332,3 +332,8 @@ textarea:focus {
 @container song-player (min-width: 140px) {
   .song-player-compact .song-player-controls { flex-direction: row; gap: .5rem; }
 }
+
+/* Playful yet refined rounded font stack for Anime Awards */
+.awards-display-font {
+  font-family: "Hiragino Maru Gothic ProN", "Yuanti SC", "YouYuan", "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif;
+}

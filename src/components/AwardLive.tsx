@@ -121,29 +121,29 @@ export function AwardLive({ id, mode }: { id: string; mode: Mode }) {
   if (mode === "results") {
     const categories = ["全部", ...new Set(data.awards.map((a) => a.category))];
     return (
-      <div className="min-h-screen bg-[#f6f3ec] text-[#171614]">
-        <header className="border-b border-[#171614]/15 bg-[#f6f3ec]">
-          <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-            <Link href={root} className="text-xs font-medium text-[#57534e] hover:text-[#171614]">← {data.title}</Link>
+      <div className="min-h-screen bg-[#0c0d10] text-zinc-100">
+        <header className="border-b border-white/[0.08] bg-[#0c0d10]">
+          <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
+            <Link href={root} className="text-sm text-zinc-400 hover:text-white">← {data.title}</Link>
             <div className="flex items-center gap-2 text-xs">
-              <button type="button" onClick={exportResults} className="border border-[#171614]/25 bg-[#fffdf9] px-3 py-1.5 font-medium hover:border-[#171614]">导出奖单</button>
-              <Link href={`${root}/live`} className="border border-[#171614]/25 bg-[#fffdf9] px-3 py-1.5 font-medium hover:border-[#171614]">现场投票</Link>
-              <Link href="/awards" className="bg-[#171614] px-3 py-1.5 font-medium text-[#f6f3ec]">年度大赏主页</Link>
+              <button type="button" onClick={exportResults} className="rounded-xl border border-white/15 bg-white/[0.05] px-3.5 py-1.5 font-medium text-zinc-200 hover:border-white/30">导出奖单</button>
+              <Link href={`${root}/live`} className="rounded-xl border border-white/15 bg-white/[0.05] px-3.5 py-1.5 font-medium text-zinc-200 hover:border-white/30">现场投票</Link>
+              <Link href="/awards" className="rounded-xl bg-white px-3.5 py-1.5 font-semibold text-zinc-950">年度大赏主页</Link>
             </div>
           </div>
         </header>
         <main className="mx-auto w-full max-w-6xl space-y-6 px-4 pb-24 pt-6 sm:px-6">
-          <div className="border-y-2 border-[#171614] py-6">
-            <p className="font-mono text-xs tracking-widest text-[#b93a32]">ANNUAL RESULTS · 已揭晓 {revealed.length} / {data.awards.length}</p>
-            <h1 className="mt-2 text-3xl font-bold tracking-tight sm:text-5xl">{data.title} · 获奖总览</h1>
-            <div className="mt-4 flex flex-wrap gap-1.5">
+          <div className="rounded-3xl border border-white/10 p-6 sm:p-8" style={{ background: "linear-gradient(135deg, rgba(136, 19, 55, 0.34) 0%, rgba(20, 22, 27, 0.96) 70%)" }}>
+            <p className="font-mono text-xs tracking-widest text-rose-300">ANNUAL RESULTS · 已揭晓 {revealed.length} / {data.awards.length}</p>
+            <h1 className="awards-display-font mt-2 text-3xl font-bold tracking-tight text-white sm:text-5xl">{data.title} · 获奖总览</h1>
+            <div className="mt-5 flex flex-wrap gap-2">
               {categories.map((c) => (
-                <button key={c} type="button" onClick={() => setCategory(c)} className={`border px-3 py-1 text-xs ${category === c ? "border-[#171614] bg-[#171614] text-[#f6f3ec]" : "border-[#171614]/20 bg-[#fffdf9] text-[#57534e]"}`}>{c}</button>
+                <button key={c} type="button" onClick={() => setCategory(c)} className={`rounded-xl border px-3.5 py-1.5 text-xs ${category === c ? "border-white bg-white font-semibold text-zinc-950" : "border-white/15 bg-white/[0.04] text-zinc-300 hover:text-white"}`}>{c}</button>
               ))}
             </div>
           </div>
           {!revealed.length ? (
-            <p className="border border-dashed border-[#171614]/25 bg-[#fffdf9] py-12 text-center text-sm text-[#57534e]">尚未揭晓，结果会在公布后显示在此。</p>
+            <p className="rounded-2xl border border-dashed border-white/15 bg-[#14161b] py-12 text-center text-sm text-zinc-400">尚未揭晓，结果会在公布后显示在此。</p>
           ) : (
             <div className="grid gap-4 sm:grid-cols-2">
               {data.awards.filter((a) => category === "全部" || a.category === category).map((a) => {
@@ -154,31 +154,31 @@ export function AwardLive({ id, mode }: { id: string; mode: Mode }) {
                 const finalRound = [...data.rounds].reverse().find((r) => r.awardId === a.id && r.tally);
                 const totalVotes = finalRound?.tally ? Object.values(finalRound.tally.counts).reduce((sum, n) => sum + n, 0) : 0;
                 return (
-                  <article key={a.id} className={`border border-[#171614]/15 bg-[#fffdf9] p-5 ${isGrand ? "sm:col-span-2" : ""}`} style={{ borderLeftWidth: 4, borderLeftColor: theme.accent }}>
+                  <article key={a.id} className={`rounded-2xl border p-6 ${isGrand ? "sm:col-span-2" : ""}`} style={{ background: theme.gradient, borderColor: theme.border }}>
                     <div className="flex items-center justify-between text-xs">
                       <span className="font-semibold" style={{ color: theme.accent }}>{a.category}</span>
-                      <span className="font-mono text-[#8a847b]">{methodLabels[d.method]}</span>
+                      <span className="font-mono text-zinc-400">{methodLabels[d.method]}</span>
                     </div>
-                    <h2 className="mt-1.5 text-base font-bold text-[#57534e]">{a.title}</h2>
-                    <p className={`mt-2 font-bold text-[#171614] ${isGrand ? "text-2xl sm:text-4xl" : "text-xl"}`}>
+                    <h2 className="awards-display-font mt-1.5 text-base font-bold text-zinc-300">{a.title}</h2>
+                    <p className={`awards-display-font mt-2 font-bold text-white ${isGrand ? "text-3xl sm:text-4xl" : "text-2xl"}`}>
                       {d.winners.map((w) => w.title).join(" / ") || "本项空缺"}
                     </p>
-                    {d.reason && <p className="mt-3 text-sm leading-6 text-[#57534e]">{d.reason}</p>}
+                    {d.reason && <p className="mt-3 text-sm leading-6 text-zinc-300">{d.reason}</p>}
                     {finalRound?.tally && totalVotes > 0 && (
-                      <div className="mt-4 space-y-2 border-t border-[#171614]/10 pt-3">
+                      <div className="mt-4 space-y-2 border-t border-white/10 pt-3">
                         {finalRound.candidates.map((c) => {
                           const count = finalRound.tally!.counts[c.key] ?? 0;
                           const pct = Math.round((count / totalVotes) * 100);
                           return (
                             <div key={c.key} className="space-y-1 text-xs">
-                              <div className="flex justify-between gap-2"><span className="truncate font-medium text-[#171614]">{c.title}</span><span className="shrink-0 font-mono tabular-nums text-[#57534e]">{count} 票 ({pct}%)</span></div>
-                              <div className="h-1.5 bg-[#ede9df]"><div className="h-full" style={{ width: `${pct}%`, backgroundColor: theme.accent }} /></div>
+                              <div className="flex justify-between gap-2"><span className="truncate font-medium text-zinc-100">{c.title}</span><span className="shrink-0 font-mono tabular-nums text-zinc-400">{count} 票 ({pct}%)</span></div>
+                              <div className="h-1.5 overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full" style={{ width: `${pct}%`, backgroundColor: theme.accent }} /></div>
                             </div>
                           );
                         })}
                       </div>
                     )}
-                    <details className="mt-3 text-xs text-[#57534e]"><summary className="cursor-pointer py-1">入围名单</summary><p className="mt-1">{data.published.find((p) => p.awardId === a.id)?.candidates.map((c) => c.title).join("、") || "无入围"}</p></details>
+                    <details className="mt-3 text-xs text-zinc-400"><summary className="cursor-pointer py-1">入围名单</summary><p className="mt-1 text-zinc-300">{data.published.find((p) => p.awardId === a.id)?.candidates.map((c) => c.title).join("、") || "无入围"}</p></details>
                   </article>
                 );
               })}
