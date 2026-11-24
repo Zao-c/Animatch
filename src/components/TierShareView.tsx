@@ -248,11 +248,12 @@ function ShareItemCard({
   showItemTitles?: boolean;
 }) {
   const title = getAnimeDisplayTitle(item);
-  const coverFit = shouldUseContainCover(item) ? "contain" : "cover";
+  const isUserArt = item.source === "CUSTOM_UPLOAD" || item.source === "TIERMAKER_IMPORT";
+  const coverFit = isUserArt || shouldUseContainCover(item) ? "contain" : "cover";
   // Keep the snapshot's chosen cover first, then retry original sources if it fails.
   const rawCoverUrl = item.coverUrl?.trim() || getAnimeCoverUrl(item, { intent: "export" });
-  const smartUrl = smartCoverUrl(rawCoverUrl, item.source, "tier");
-  const isSmart = smartUrl !== rawCoverUrl;
+  const smartUrl = isUserArt ? rawCoverUrl : smartCoverUrl(rawCoverUrl, item.source, "tier");
+  const isSmart = !isUserArt && smartUrl !== rawCoverUrl;
   const originalUrl = exportMode ? proxyExternalImageUrl(rawCoverUrl) : rawCoverUrl;
   const coverUrl = exportMode ? proxyExternalImageUrl(smartUrl) : smartUrl;
   const sourceCandidates = [originalUrl, ...getAnimeSourceCoverCandidates(item)]

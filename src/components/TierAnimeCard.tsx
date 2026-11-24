@@ -51,9 +51,10 @@ export function TierAnimeCard({
 }) {
   const title = getAnimeDisplayTitle(item);
   const coverUrl = getAnimeCoverUrl(item, { intent: "display" });
-  const smartUrl = smartCoverUrl(coverUrl, item.source, "card");
+  const isUserArt = item.source === "CUSTOM_UPLOAD" || item.source === "TIERMAKER_IMPORT";
+  const smartUrl = isUserArt ? coverUrl : smartCoverUrl(coverUrl, item.source, "card");
   const secondaryUrl = smartUrl !== coverUrl ? coverUrl : getAnimeSourceCoverCandidates(item).find((url) => url !== coverUrl);
-  const coverFit = smartUrl !== coverUrl ? "cover" : getAnimeImageFitMode(item);
+  const coverFit = isUserArt ? "contain" : smartUrl !== coverUrl ? "cover" : getAnimeImageFitMode(item);
   const aniScore = getAniScore(item.eloScore, scoreDistribution);
   const [controlsOpen, setControlsOpen] = useState(false);
   const adjustButtonRef = useRef<HTMLButtonElement>(null);

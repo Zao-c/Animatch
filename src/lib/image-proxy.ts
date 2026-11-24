@@ -47,7 +47,11 @@ export function isDirectImageUrl(url: string | null | undefined): boolean {
     .map((value) => value.trim().toLowerCase())
     .filter(Boolean);
 
-  return isAniMatchCosCoverUrl(parsed) || directHosts.includes(parsed.hostname.toLowerCase());
+  return (
+    isAniMatchCosCoverUrl(parsed) ||
+    /^is\d+-ssl\.mzstatic\.com$/i.test(parsed.hostname) ||
+    directHosts.includes(parsed.hostname.toLowerCase())
+  );
 }
 
 function isAniMatchCosCoverUrl(url: URL): boolean {

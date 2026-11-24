@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { AnimeCover } from "@/components/AnimeCover";
+import { SongCover } from "@/components/anisong/SongCover";
 import { SongPlayer } from "@/components/anisong/SongPlayer";
 import { KIND_LABELS, type SongTrack } from "@/lib/anisong/types";
 import {
@@ -40,7 +41,8 @@ export function EditorialCandidatePicker({
   disabled,
   assisted = true,
   accentColor,
-  onChoose
+  onChoose,
+  onManualAdd
 }: {
   ceremonyId: string;
   award: AwardDefinition;
@@ -52,6 +54,7 @@ export function EditorialCandidatePicker({
   assisted?: boolean;
   accentColor: string;
   onChoose: (candidate: Nominee) => void;
+  onManualAdd?: () => void;
 }) {
   const [suggestions, setSuggestions] = useState(initial);
   const [refreshing, setRefreshing] = useState(false);
@@ -64,6 +67,7 @@ export function EditorialCandidatePicker({
   const [sourceTitle, setSourceTitle] = useState("");
   const [sourceCover, setSourceCover] = useState<string | undefined>();
   const [creditFilter, setCreditFilter] = useState("");
+  const [creditPage, setCreditPage] = useState(0);
 
   // Song picker local filter for OP / ED / 动画音乐
   const isMusicAward = award.category === "音乐";
@@ -108,15 +112,19 @@ export function EditorialCandidatePicker({
     if (query.trim().length < 2) return;
     setLoading(true);
     setSearchError("");
-    setResults([]);
-    setCredits(null);
     try {
       const searchKind = mode === "work" ? "subject" : targetKind;
       const list = await featureRequest<ReferenceCard[]>(
         `/api/award-references?kind=${searchKind}&q=${encodeURIComponent(query.trim())}&music=${isMusicAward && mode === "name"}`
       );
-      setResults(list);
-      if (!list.length) setSearchError("未检索到匹配条目，可尝试日文原名或直接手动添加。");
+      if (list.length > 0) {
+        setCredits(null);
+        setResults(list);
+        setCreditPage(0);
+      } else {
+        setResults([]);
+        setSearchError("未检索到匹配条目，可尝试日文原名、用下方列表内筛选，或直接手动添加。");
+      }
     } catch (e) {
       setSearchError(e instanceof Error ? e.message : "检索失败");
     } finally {
@@ -129,6 +137,7 @@ export function EditorialCandidatePicker({
     setLoading(true);
     setSearchError("");
     setCreditFilter("");
+    setCreditPage(0);
     setResults([]);
     try {
       const list = await featureRequest<ReferenceCard[]>(
@@ -161,7 +170,7 @@ export function EditorialCandidatePicker({
     } else if (isCharacterOrPerson) {
       // Drill into this 2026 anime's characters / staff instead of nominating the anime itself!
       void findCreditsByBgmId(anime.bgmId, anime.title, anime.coverUrl);
-    } else if (isSceneAward) {
+    } else if (isSceneAward || isMusicAward) {
       pick({
         title: `${anime.title} · `,
         workTitle: anime.title,
@@ -193,6 +202,11 @@ export function EditorialCandidatePicker({
   const shown = (credits ?? results).filter(
     (c) => !credits || normalizeNomineeText(`${c.title} ${c.subtitle} ${c.role}`).includes(normalizeNomineeText(creditFilter))
   );
+  const CREDIT_PAGE_SIZE = 12;
+  const creditTotalPages = Math.max(1, Math.ceil(shown.length / CREDIT_PAGE_SIZE));
+  const safeCreditPage = Math.min(creditPage, creditTotalPages - 1);
+  const pageShown = shown.slice(safeCreditPage * CREDIT_PAGE_SIZE, (safeCreditPage + 1) * CREDIT_PAGE_SIZE);
+  const cardFit = kind === "character" ? "contain" : kind === "person" ? "cover-top" : "cover";
 
   return (
     <div className="space-y-5">
@@ -252,7 +266,7 @@ export function EditorialCandidatePicker({
                     }`}
                   >
                     <div className="flex items-start gap-3">
-                      <AnimeCover src={track.coverUrl} title={track.title} size="sm" className="h-14 w-14 shrink-0 rounded-none" />
+                      <SongCover src={track.coverUrl} title={track.title} className="h-14 w-14 shrink-0 rounded-none border-[#2A2A32]" />
                       <div className="min-w-0 flex-1">
                         <p className="line-clamp-2 text-xs font-extrabold text-white" title={track.title}>{track.title}</p>
                         {track.anime && <p className="mt-0.5 truncate text-[11px] font-medium text-[#D4FF00]">{track.anime}</p>}
@@ -284,34 +298,58 @@ export function EditorialCandidatePicker({
               })}
             </div>
           ) : (
-            <p className="py-6 text-center text-xs text-[#9CA3AF]">当前筛选下暂无曲目，可换关键词或用下方检索/手填。</p>
-          )}
-
-          {songTotalPages > 1 && (
-            <div className="flex items-center justify-between border-t border-[#2A2A32] pt-2.5 text-xs">
-              <span className="font-mono text-[#9CA3AF]">
-                共 {filteredSongs.length} 首 · {safeSongPage + 1}/{songTotalPages} 页
-              </span>
-              <div className="flex gap-2">
+            <div className="space-y-2 py-5 text-center">
+              <p className="text-xs text-[#9CA3AF]">2026 曲库里暂时没有这首歌（可能是近期新番曲目）。</p>
+              {onManualAdd && (
                 <button
                   type="button"
-                  disabled={safeSongPage === 0}
-                  onClick={() => setSongPage((p) => Math.max(0, p - 1))}
-                  className="border border-[#2A2A32] bg-[#18181D] px-3 py-1 font-bold text-white disabled:opacity-40"
+                  disabled={disabled}
+                  onClick={onManualAdd}
+                  className="street-btn-acid px-4 py-1.5 text-xs font-black disabled:opacity-40"
                 >
-                  上一页
+                  + 手动添加这首歌（可上传封面或点下方新番借封面）
                 </button>
-                <button
-                  type="button"
-                  disabled={safeSongPage >= songTotalPages - 1}
-                  onClick={() => setSongPage((p) => Math.min(songTotalPages - 1, p + 1))}
-                  className="border border-[#2A2A32] bg-[#18181D] px-3 py-1 font-bold text-white disabled:opacity-40"
-                >
-                  下一页
-                </button>
-              </div>
+              )}
             </div>
           )}
+
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#2A2A32] pt-2.5 text-xs">
+            <span className="font-mono text-[#9CA3AF]">
+              共 {filteredSongs.length} 首{songTotalPages > 1 ? ` · ${safeSongPage + 1}/${songTotalPages} 页` : ""}
+            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              {onManualAdd && (
+                <button
+                  type="button"
+                  disabled={disabled}
+                  onClick={onManualAdd}
+                  className="border border-[#D4FF00]/60 bg-[#18181D] px-3 py-1 font-bold text-[#D4FF00] hover:bg-[#D4FF00] hover:text-black disabled:opacity-40"
+                >
+                  + 曲库没有？手动添曲
+                </button>
+              )}
+              {songTotalPages > 1 && (
+                <>
+                  <button
+                    type="button"
+                    disabled={safeSongPage === 0}
+                    onClick={() => setSongPage((p) => Math.max(0, p - 1))}
+                    className="border border-[#2A2A32] bg-[#18181D] px-3 py-1 font-bold text-white disabled:opacity-40"
+                  >
+                    上一页
+                  </button>
+                  <button
+                    type="button"
+                    disabled={safeSongPage >= songTotalPages - 1}
+                    onClick={() => setSongPage((p) => Math.min(songTotalPages - 1, p + 1))}
+                    className="border border-[#2A2A32] bg-[#18181D] px-3 py-1 font-bold text-white disabled:opacity-40"
+                  >
+                    下一页
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
         </div>
       )}
 
@@ -369,28 +407,28 @@ export function EditorialCandidatePicker({
       {searchError && <p role="alert" className="text-sm font-medium text-[#FF2A54]">{searchError}</p>}
 
       {/* ===== BANGUMI SEARCH / CREDITS RESULTS WALL ===== */}
-      {shown.length > 0 && (
+      {(shown.length > 0 || (credits && credits.length > 0)) && (
         <div className="space-y-3 border-2 border-[#D4FF00]/60 bg-[#0E0E11] p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-sm font-extrabold text-white">
               {credits ? `《${sourceTitle}》${kind === "person" ? "制作人员与声优" : "角色"}表` : "BANGUMI 检索结果"} · {shown.length}
+              {credits && creditFilter.trim() ? ` / ${credits.length}` : ""}
             </p>
-            <div className="flex items-center gap-2">
-              {credits && (
-                <input
-                  className="h-9 w-44 rounded-sm border-2 border-[#2A2A32] bg-[#18181D] px-2.5 text-xs text-white"
-                  placeholder="筛选职务或姓名"
-                  value={creditFilter}
-                  onChange={(e) => setCreditFilter(e.target.value)}
-                />
-              )}
-              <button type="button" onClick={() => { setResults([]); setCredits(null); }} className="text-xs font-bold text-[#9CA3AF] hover:text-white">
-                收起 ✕
-              </button>
-            </div>
+            <button type="button" onClick={() => { setResults([]); setCredits(null); setCreditFilter(""); setCreditPage(0); }} className="text-xs font-bold text-[#9CA3AF] hover:text-white">
+              收起 ✕
+            </button>
           </div>
+          {credits && (
+            <input
+              className="min-h-10 w-full rounded-sm border-2 border-[#D4FF00]/50 bg-[#18181D] px-3 py-1.5 text-sm text-white placeholder:text-[#6B7280] focus:border-[#D4FF00]"
+              placeholder={`在《${sourceTitle}》当前 ${credits.length} 位${kind === "person" ? "制作人员/声优" : "角色"}中直接筛选姓名或职务（不会跳出列表）…`}
+              value={creditFilter}
+              onChange={(e) => { setCreditFilter(e.target.value); setCreditPage(0); }}
+            />
+          )}
+          {pageShown.length > 0 ? (
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-            {shown.slice(0, 12).map((card) => {
+            {pageShown.map((card) => {
               const candRef = kind ? card.reference : undefined;
               const candTitle = isSceneAward ? `${card.title} · ` : card.title;
               const candWork = credits ? sourceTitle : isSceneAward ? card.title : "";
@@ -407,7 +445,7 @@ export function EditorialCandidatePicker({
                   }`}
                 >
                   <div className="relative aspect-[2/3] w-full bg-[#0E0E11]">
-                    <AnimeCover src={candCover} title={card.title} size="md" className="h-full w-full rounded-none border-0" />
+                    <AnimeCover src={candCover} title={card.title} size="md" fit={cardFit} className="h-full w-full rounded-none border-0" />
                     {already && (
                       <div className="absolute inset-x-0 top-0 z-20 bg-[#D4FF00] py-1 text-center text-xs font-black text-black">
                         已锁定 · LOCKED
@@ -464,11 +502,44 @@ export function EditorialCandidatePicker({
               );
             })}
           </div>
+          ) : (
+            <div className="py-5 text-center text-xs text-[#9CA3AF]">
+              没有匹配「{creditFilter}」的条目。
+              <button type="button" onClick={() => setCreditFilter("")} className="ml-2 font-bold text-[#D4FF00] underline">
+                清空筛选
+              </button>
+            </div>
+          )}
+          {creditTotalPages > 1 && (
+            <div className="flex items-center justify-between border-t border-[#2A2A32] pt-2.5 text-xs">
+              <span className="font-mono text-[#9CA3AF]">
+                共 {shown.length} 位 · 第 {safeCreditPage + 1}/{creditTotalPages} 页
+              </span>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  disabled={safeCreditPage === 0}
+                  onClick={() => setCreditPage((p) => Math.max(0, p - 1))}
+                  className="border border-[#2A2A32] bg-[#18181D] px-3 py-1 font-bold text-white hover:border-[#D4FF00] disabled:opacity-40"
+                >
+                  上一页
+                </button>
+                <button
+                  type="button"
+                  disabled={safeCreditPage >= creditTotalPages - 1}
+                  onClick={() => setCreditPage((p) => Math.min(creditTotalPages - 1, p + 1))}
+                  className="border border-[#2A2A32] bg-[#18181D] px-3 py-1 font-bold text-white hover:border-[#D4FF00] disabled:opacity-40"
+                >
+                  下一页
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
       {/* ===== PURE 2026 ANIME SHELF (Behavior tailored strictly by award type!) ===== */}
-      {!isMusicAward && myAnime.length > 0 && (
+      {myAnime.length > 0 && (
         <div>
           <p className="mb-2.5 flex flex-wrap items-center gap-2 text-sm font-bold text-white">
             <span className="street-num text-xs text-[#D4FF00]">2026 ANIME</span>
@@ -477,7 +548,9 @@ export function EditorialCandidatePicker({
                 ? "2026 新番推荐（点击海报直接锁定）"
                 : isCharacterOrPerson
                   ? `从 2026 新番中点选${kind === "person" ? "制作人员 / 声优" : "角色"}（点海报展开列表）`
-                  : "从 2026 新番借用封面（点海报后补充单集 / 场面）"}
+                  : isMusicAward
+                    ? "曲库没有新歌？点选 2026 新番借用封面并手填曲名"
+                    : "从 2026 新番借用封面（点海报后补充单集 / 场面）"}
             </span>
           </p>
           <div className="flex gap-3 overflow-x-auto pb-2">

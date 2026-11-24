@@ -16,17 +16,17 @@ export function MatchHeading({ mode, title, context, backHref, description, tool
   mode: MatchMode; title: string; context?: ReactNode; backHref: string;
   description: string; tools?: ReactNode; children?: ReactNode;
 }) {
-  return <header className="mb-2 border-b border-white/[0.08] pb-2">
-    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-      <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs">
-        <span className={`rounded-full border px-2.5 py-1 font-semibold ${mode === "season" ? "border-amber-400/25 bg-amber-400/10 text-amber-200" : "border-white/15 bg-white/[0.06] text-zinc-200"}`}>{mode === "season" ? "赛季投票" : mode === "music" ? "音乐对决" : "个人自由对决"}</span>
-        <h1 className="max-w-full truncate text-base font-bold text-white sm:max-w-md sm:text-lg" title={title}>{title}</h1>
-        {context}
+  return <header className="mb-1.5 border-b border-white/[0.08] pb-1.5 sm:mb-2 sm:pb-2">
+    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+      <div className="flex min-w-0 flex-1 items-center gap-2 text-xs">
+        <span className={`hidden rounded-full border px-2.5 py-1 font-semibold sm:inline-flex ${mode === "season" ? "border-amber-400/25 bg-amber-400/10 text-amber-200" : "border-white/15 bg-white/[0.06] text-zinc-200"}`}>{mode === "season" ? "赛季投票" : mode === "music" ? "音乐对决" : "个人自由对决"}</span>
+        <h1 className="max-w-full truncate text-sm font-bold text-white sm:max-w-md sm:text-lg" title={title}>{title}</h1>
+        <span className="hidden sm:inline">{context}</span>
       </div>
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex shrink-0 flex-wrap items-center gap-1.5 sm:gap-2">
       {tools}
-      <Link className="inline-flex min-h-11 items-center px-2 text-sm text-zinc-300 hover:text-white" href={backHref}>{mode === "season" ? "返回赛季" : mode === "music" ? "返回曲单" : "返回番组"} →</Link>
-      <details className="relative"><summary className="flex min-h-11 cursor-pointer items-center text-xs text-zinc-400 hover:text-zinc-200">玩法说明</summary><p className="absolute right-0 z-30 w-64 rounded-xl border border-white/10 bg-[#181b21] p-3 text-sm leading-6 text-zinc-200 shadow-xl">{description}</p></details>
+      <Link className="hidden min-h-11 items-center px-2 text-sm text-zinc-300 hover:text-white sm:inline-flex" href={backHref}>{mode === "season" ? "返回赛季" : mode === "music" ? "返回曲单" : "返回番组"} →</Link>
+      <details className="relative hidden sm:block"><summary className="flex min-h-11 cursor-pointer items-center text-xs text-zinc-400 hover:text-zinc-200">玩法说明</summary><p className="absolute right-0 z-30 w-64 rounded-xl border border-white/10 bg-[#181b21] p-3 text-sm leading-6 text-zinc-200 shadow-xl">{description}</p></details>
       </div>
     </div>
     {children}
@@ -63,11 +63,16 @@ export function MatchActions({ disabled, onSkip, onUnseen, onDraw, hint }: {
   disabled: boolean; onSkip: () => void; onUnseen: (side: "LEFT_UNSEEN" | "RIGHT_UNSEEN" | "BOTH_UNSEEN") => void;
   onDraw?: () => void; hint: string;
 }) {
-  return <MatchActionBar hint={hint} columnsClassName={onDraw ? "grid-cols-2 lg:grid-cols-5" : "grid-cols-2 sm:grid-cols-4"}>
-    {onDraw && <AppButton disabled={disabled} onClick={onDraw} variant="ghost"><kbd>↑</kbd><span className="ml-2">差不多</span></AppButton>}
-    <AppButton disabled={disabled} onClick={onSkip} variant="ghost"><kbd>↓</kbd><span className="ml-2">跳过 / 换一组</span></AppButton>
-    <AppButton disabled={disabled} onClick={() => onUnseen("LEFT_UNSEEN")} variant="quiet"><kbd>1</kbd><span className="ml-2">左边没看过</span></AppButton>
-    <AppButton disabled={disabled} onClick={() => onUnseen("RIGHT_UNSEEN")} variant="quiet"><kbd>2</kbd><span className="ml-2">右边没看过</span></AppButton>
-    <AppButton disabled={disabled} onClick={() => onUnseen("BOTH_UNSEEN")} variant="quiet"><kbd>0</kbd><span className="ml-2">都没看过</span></AppButton>
-  </MatchActionBar>;
+  return <section aria-label="其他对决操作" className="mt-2 rounded-xl border border-white/[0.08] bg-[#14161b] p-2 sm:mt-3 sm:p-3">
+    <div className="grid grid-cols-2 gap-1.5 sm:gap-2 lg:grid-cols-5">
+      {onDraw && <AppButton disabled={disabled} onClick={onDraw} variant="ghost" size="sm" className="!min-h-9 text-xs sm:!min-h-11 sm:text-sm"><kbd className="hidden sm:inline">↑</kbd><span className="sm:ml-2">差不多</span></AppButton>}
+      <AppButton disabled={disabled} onClick={onSkip} variant="ghost" size="sm" className={`!min-h-9 text-xs sm:!min-h-11 sm:text-sm ${onDraw ? "" : "col-span-2 lg:col-span-2"}`}><kbd className="hidden sm:inline">↓</kbd><span className="sm:ml-2">跳过 / 换一组</span></AppButton>
+      <div className="col-span-2 grid grid-cols-3 gap-1.5 sm:gap-2 lg:col-span-3">
+        <AppButton disabled={disabled} onClick={() => onUnseen("LEFT_UNSEEN")} variant="quiet" size="sm" className="!min-h-9 !px-1.5 text-[11px] sm:!min-h-11 sm:!px-3 sm:text-sm"><kbd className="hidden sm:inline">1</kbd><span className="sm:ml-2">左没看过</span></AppButton>
+        <AppButton disabled={disabled} onClick={() => onUnseen("BOTH_UNSEEN")} variant="quiet" size="sm" className="!min-h-9 !px-1.5 text-[11px] sm:!min-h-11 sm:!px-3 sm:text-sm"><kbd className="hidden sm:inline">0</kbd><span className="sm:ml-2">都没看过</span></AppButton>
+        <AppButton disabled={disabled} onClick={() => onUnseen("RIGHT_UNSEEN")} variant="quiet" size="sm" className="!min-h-9 !px-1.5 text-[11px] sm:!min-h-11 sm:!px-3 sm:text-sm"><kbd className="hidden sm:inline">2</kbd><span className="sm:ml-2">右没看过</span></AppButton>
+      </div>
+    </div>
+    {hint && <details className="hidden px-1 text-xs leading-5 text-zinc-400 sm:block"><summary className="min-h-9 cursor-pointer py-2 hover:text-zinc-200">跳过和没看过的区别</summary><p className="pb-2">{hint}</p></details>}
+  </section>;
 }

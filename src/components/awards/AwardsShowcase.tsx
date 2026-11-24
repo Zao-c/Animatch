@@ -58,7 +58,7 @@ export function AwardsShowcase({
   }
 
   return (
-    <div className="street-bg min-h-screen overflow-x-hidden text-white">
+    <div className="street-bg min-h-screen overflow-x-clip text-white">
       {/* Topbar — Pure Single-Event 2026 Awards Header */}
       <header className="sticky top-0 z-40 border-b-2 border-[#2A2A32] bg-[#0E0E11]/95">
         <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6">

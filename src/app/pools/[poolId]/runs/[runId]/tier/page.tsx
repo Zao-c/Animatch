@@ -784,6 +784,10 @@ function TierPageContent({ params }: { params: { poolId: string; runId: string }
     () => (tierList === null ? [] : tierRows.flatMap((row) => tierList.tiers[row.id] ?? [])),
     [tierList, tierRows]
   );
+  const hasManualTierOverride = useMemo(
+    () => allAnime.some((item) => item.manualTier !== null),
+    [allAnime]
+  );
   const scoreDistribution = tierList?.scoreDistribution ?? fallbackScoreDistribution;
   const isInitialEstimate =
     tierList !== null &&
@@ -842,6 +846,19 @@ function TierPageContent({ params }: { params: { poolId: string; runId: string }
       ) : null}
 
       {isLoading ? <ErrorAlert message="正在加载榜单..." tone="notice" className="mb-5" /> : null}
+      {!isLoading && !isEditing && hasManualTierOverride ? (
+        <div className="mb-4 flex flex-col gap-3 rounded-xl border border-amber-400/35 bg-amber-400/10 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-amber-100">当前显示的是你此前手动调整并锁定的分档</p>
+            <p className="mt-0.5 text-xs text-amber-200/80">
+              手动分档会覆盖后续新对决算出的 Elo 排名。如果刚做完新对决、希望按最新对决分数自动排档，请恢复系统自动排序。
+            </p>
+          </div>
+          <AppButton onClick={handleClearManual} disabled={isTierBusy} variant="secondary" size="sm" className="shrink-0">
+            恢复自动算法排名
+          </AppButton>
+        </div>
+      ) : null}
       {isEditing ? (
         <div className="sticky top-32 z-30 mb-5 flex flex-col items-stretch gap-2 rounded-xl border border-amber-400/30 bg-[#181b21] p-3 shadow-xl sm:flex-row sm:flex-wrap sm:items-center sm:justify-between xl:top-24">
           <p role="status" aria-atomic="true" className="min-w-0 flex-1 text-sm text-amber-100">

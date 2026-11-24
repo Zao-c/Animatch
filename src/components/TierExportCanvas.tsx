@@ -79,11 +79,12 @@ function TierExportItem({
   const [imageFailed, setImageFailed] = useState(initiallyFailed);
   const [useOriginal, setUseOriginal] = useState(false);
   const title = getAnimeDisplayTitle(item);
+  const isUserArt = item.source === "CUSTOM_UPLOAD" || item.source === "TIERMAKER_IMPORT";
   const rawCoverUrl = getAnimeCoverUrl(item, { intent: "export" });
-  const smartUrl = smartCoverUrl(rawCoverUrl, item.source, "tier");
+  const smartUrl = isUserArt ? rawCoverUrl : smartCoverUrl(rawCoverUrl, item.source, "tier");
   const originalUrl = useMemo(() => proxyExternalImageUrl(rawCoverUrl), [rawCoverUrl]);
   const coverUrl = useOriginal ? originalUrl : proxyExternalImageUrl(smartUrl);
-  const useContain = getAnimeImageFitMode(item) === "contain" && (useOriginal || smartUrl === rawCoverUrl);
+  const useContain = isUserArt || (getAnimeImageFitMode(item) === "contain" && (useOriginal || smartUrl === rawCoverUrl));
   const fallback = title.trim().slice(0, 1).toUpperCase() || "A";
 
   React.useEffect(() => {

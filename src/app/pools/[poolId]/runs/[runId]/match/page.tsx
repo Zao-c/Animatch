@@ -543,22 +543,38 @@ function MatchPageContent({ params }: { params: { poolId: string; runId: string 
       <MatchHeading mode="personal" title={poolName} backHref={`/pools/${params.poolId}`} description="选出更喜欢的作品，按自己的节奏完善个人榜单。" context={<span className="text-slate-400">随时继续 · 不限票数</span>} tools={<>
             <Link
               href={`/pools/${params.poolId}/runs/${params.runId}/tier`}
-              className={appButtonClasses({ variant: "ghost", size: "sm" })}
+              className={appButtonClasses({ variant: "ghost", size: "sm", className: "!min-h-9 !px-2.5 text-xs sm:!min-h-10 sm:!px-3 sm:text-sm" })}
             >
               查看 Tier
             </Link>
-          {candidateTrigger}
-          <AppButton type="button" onClick={handleUndoLast} disabled={interactionBusy} variant="quiet" size="sm">{isUndoing ? "撤回中…" : "撤回上次选择"}</AppButton>
+          <span className="hidden sm:contents">
+            {candidateTrigger}
+            <AppButton type="button" onClick={handleUndoLast} disabled={interactionBusy} variant="quiet" size="sm">{isUndoing ? "撤回中…" : "撤回上次选择"}</AppButton>
+          </span>
           <details className="relative">
-            <summary className={appButtonClasses({ variant: "quiet", size: "sm", className: "list-none" })}>
-              对决设置
+            <summary className={appButtonClasses({ variant: "quiet", size: "sm", className: "list-none !min-h-9 !px-2.5 text-xs sm:!min-h-10 sm:!px-3 sm:text-sm" })}>
+              <span className="sm:hidden">更多 ▾</span>
+              <span className="hidden sm:inline">对决设置</span>
             </summary>
-            <div className="absolute right-0 z-20 mt-3 w-72 rounded-2xl border border-white/10 bg-[#111318] p-3">
+            <div className="absolute right-0 z-30 mt-2 w-64 rounded-2xl border border-white/10 bg-[#111318] p-3 shadow-2xl sm:w-72">
               <div className="mb-3 grid grid-cols-2 gap-2">
                 <Stat label="我的稳定度" value={confidenceScore.toFixed(1)} />
-                <Stat label="队列" value={String(queue.length)} />
+                <Stat label="有效对决" value={`${effectiveCount}/${queueMeta?.progress.highConfidenceTarget ?? "-"}`} />
               </div>
               <div className="grid gap-2">
+                <div className="grid gap-2 sm:hidden">
+                  {ownerId.current && (
+                    <AppButton type="button" variant="secondary" size="sm" className="w-full justify-start" disabled={interactionBusy || !!pendingVote.current} onClick={openCandidateEditor}>
+                      本轮对决范围{scopeCounts.paused > 0 ? ` · 暂停 ${scopeCounts.paused} 部` : ""}
+                    </AppButton>
+                  )}
+                  <AppButton type="button" onClick={handleUndoLast} disabled={interactionBusy} variant="quiet" size="sm" className="w-full justify-start">
+                    {isUndoing ? "撤回中…" : "撤回上次选择"}
+                  </AppButton>
+                  <Link href={`/pools/${params.poolId}`} className={appButtonClasses({ variant: "quiet", size: "sm", className: "w-full justify-start" })}>
+                    返回番组 →
+                  </Link>
+                </div>
                 <AppButton
                   type="button"
                   onClick={handleResetRun}
@@ -573,7 +589,7 @@ function MatchPageContent({ params }: { params: { poolId: string; runId: string 
             </div>
           </details></>}>
           {queueMeta ? (
-            <p className="mt-1.5 min-h-5 text-xs text-slate-500" aria-live="polite">
+            <p className="mt-1 hidden min-h-5 text-xs text-slate-500 sm:block" aria-live="polite">
               {queueMeta.progress.stageLabel} · 有效 {effectiveCount}/
               {queueMeta.progress.highConfidenceTarget}
               {isRefilling ? " · 正在准备下一组" : ""}
@@ -592,9 +608,13 @@ function MatchPageContent({ params }: { params: { poolId: string; runId: string 
           ) : null}
       </MatchHeading>
 
-      {ownerId.current && <MatchSessionGoal key={ownerId.current} scopeKey={`${ownerId.current}:${params.poolId}:${params.runId}`} count={effectiveCount} resultHref={`/pools/${params.poolId}/runs/${params.runId}/tier`} disabled={interactionBusy || !!pendingVote.current} />}
+      {ownerId.current && (
+        <div className="hidden sm:block">
+          <MatchSessionGoal key={ownerId.current} scopeKey={`${ownerId.current}:${params.poolId}:${params.runId}`} count={effectiveCount} resultHref={`/pools/${params.poolId}/runs/${params.runId}/tier`} disabled={interactionBusy || !!pendingVote.current} />
+        </div>
+      )}
 
-      <div role="status" aria-live="polite" aria-atomic="true" className="mb-2 min-h-6 text-center text-sm text-zinc-300">
+      <div role="status" aria-live="polite" aria-atomic="true" className={`mb-1.5 text-center text-xs text-zinc-300 sm:mb-2 sm:min-h-6 sm:text-sm ${isSubmitting || notice ? "min-h-5" : "hidden sm:block"}`}>
         {isSubmitting ? feedbackResult ? "已记录，准备下一组…" : "正在保存选择…" : notice ?? "点击海报，选出更喜欢的一部"}
       </div>
       {error ? <ErrorAlert message={`${error}。当前对决已保留，请重试。`} className="mb-3" /> : null}

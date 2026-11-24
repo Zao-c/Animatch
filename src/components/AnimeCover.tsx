@@ -12,7 +12,7 @@ type CoverProps = {
   fallbackSrcs?: readonly string[];
   title: string;
   size?: "sm" | "md" | "lg";
-  fit?: "cover" | "contain";
+  fit?: "cover" | "contain" | "cover-top";
   className?: string;
   animeId?: string;
   loading?: "eager" | "lazy";
@@ -97,7 +97,12 @@ function CoverImage({ sourceKey, secondarySrc, title, size = "md", fit = "cover"
   const candidateIndex = imageSrc ? candidates.indexOf(imageSrc) : 0;
   const coverState = candidates.length ? state : "empty";
   const isCoverUnavailable = coverState === "error" || coverState === "empty";
-  const imageFitClass = fit === "contain" ? "object-contain bg-[#0c0d10]" : "object-cover";
+  const imageFitClass =
+    fit === "contain"
+      ? "object-contain bg-[#0c0d10]"
+      : fit === "cover-top"
+        ? "object-cover object-top"
+        : "object-cover";
 
   return (
     <div

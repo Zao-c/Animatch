@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 
 const GUIDE_ITEMS = [
   {
@@ -54,16 +55,16 @@ export function QuickGuideButton() {
         ?
       </button>
 
-      {open && (
+      {open && typeof document !== "undefined" && createPortal(
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
           onClick={() => setOpen(false)}
         >
           <div
             role="dialog"
             aria-modal="true"
             aria-labelledby="quick-guide-title"
-            className="w-full max-w-md rounded-2xl border border-white/10 bg-[#14161b] p-5 shadow-2xl"
+            className="max-h-[85dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-white/10 bg-[#14161b] p-5 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">
@@ -101,7 +102,8 @@ export function QuickGuideButton() {
               游客可直接试玩与排榜；登录后参与赛季并计入社区统计。
             </p>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </>
   );
