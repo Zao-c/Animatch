@@ -34,6 +34,59 @@ function download(filename: string, content: string, type: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+function drawHazardStripe(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x, y, w, h);
+  ctx.clip();
+  ctx.fillStyle = "#D4FF00";
+  ctx.fillRect(x, y, w, h);
+  ctx.fillStyle = "#0E0E11";
+  const step = Math.max(20, h * 2);
+  for (let sx = x - h * 2; sx < x + w + h * 2; sx += step) {
+    ctx.beginPath();
+    ctx.moveTo(sx, y);
+    ctx.lineTo(sx + step / 2, y);
+    ctx.lineTo(sx + step / 2 - h, y + h);
+    ctx.lineTo(sx - h, y + h);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function fitText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string {
+  if (!text) return "";
+  if (ctx.measureText(text).width <= maxWidth) return text;
+  let cut = text;
+  while (cut.length > 1 && ctx.measureText(cut + "…").width > maxWidth) {
+    cut = cut.slice(0, -1);
+  }
+  return cut + "…";
+}
+
+function findTopWork(entries: NominationEntry[]): { title: string; count: number } | null {
+  const counts = new Map<string, { title: string; count: number }>();
+  for (const entry of entries) {
+    if (entry.skipped) continue;
+    for (const c of entry.candidates) {
+      const raw = (c.workTitle || c.title || "").trim();
+      if (!raw) continue;
+      const base = raw.split(" · ")[0].trim();
+      if (!base) continue;
+      const key = base.toLowerCase();
+      const prev = counts.get(key);
+      if (prev) prev.count += 1;
+      else counts.set(key, { title: base, count: 1 });
+    }
+  }
+  let best: { title: string; count: number } | null = null;
+  for (const item of counts.values()) {
+    if (!best || item.count > best.count) best = item;
+  }
+  return best;
+}
+
 async function exportNominationPoster(data: Detail, entries: NominationEntry[]) {
   const picks = data.awards
     .map((award, idx) => {
@@ -51,16 +104,34 @@ async function exportNominationPoster(data: Detail, entries: NominationEntry[]) 
     })
     .filter((x): x is NonNullable<typeof x> => x !== null);
 
-  if (!picks.length) return;
-  const cols = picks.length <= 6 ? 3 : 4;
-  const rows = Math.ceil(picks.length / cols);
-  const W = cols === 4 ? 1400 : 1080;
-  const headerH = 220;
-  const cardW = cols === 4 ? 314 : 316;
-  const cardH = cols === 4 ? 410 : 440;
-  const gap = cols === 4 ? 20 : 24;
-  const padX = Math.floor((W - (cols * cardW + (cols - 1) * gap)) / 2);
-  const H = headerH + rows * cardH + (rows - 1) * gap + 110;
+  const N = picks.length;
+  if (!N) return;
+  const totalAwards = data.awards.length;
+
+  // Dynamic column count C based on N
+  const cols =
+    N === 1 ? 1 :
+    N <= 4 ? 2 :
+    N <= 9 ? 3 :
+    N <= 16 ? 4 :
+    N <= 25 ? 5 : 6;
+
+  const remainder = N % cols;
+  const emptySlots = remainder === 0 ? 0 : cols - remainder;
+  const rows = Math.ceil(N / cols);
+
+  const W = cols === 1 ? 680 : 1440;
+  const padX = cols === 1 ? 48 : 44;
+  const innerW = W - padX * 2;
+  const gap = cols >= 6 ? 16 : cols >= 5 ? 18 : 22;
+  const cardW = cols === 1 ? Math.min(480, innerW) : Math.floor((innerW - (cols - 1) * gap) / cols);
+  const startX = cols === 1 ? Math.floor((W - cardW) / 2) : padX;
+  const imgH = Math.round(cardW * 1.5); // Strict 2:3 vertical poster aspect ratio
+  const bandH = cols >= 6 ? 78 : cols >= 5 ? 86 : 98;
+  const cardH = imgH + bandH;
+  const headerH = 216;
+  const footerH = 76;
+  const H = headerH + rows * cardH + Math.max(0, rows - 1) * gap + footerH;
 
   const canvas = document.createElement("canvas");
   canvas.width = W;
@@ -68,56 +139,53 @@ async function exportNominationPoster(data: Detail, entries: NominationEntry[]) 
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
 
-  // Background
+  // Background + subtle dot grid
   ctx.fillStyle = "#0E0E11";
   ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = "rgba(255,255,255,0.035)";
+  for (let gx = 16; gx < W; gx += 24) {
+    for (let gy = 24; gy < H; gy += 24) {
+      ctx.fillRect(gx, gy, 2, 2);
+    }
+  }
 
   // Hazard stripe top bar
-  ctx.save();
-  ctx.fillStyle = "#D4FF00";
-  ctx.fillRect(0, 0, W, 14);
-  ctx.fillStyle = "#0E0E11";
-  for (let x = -20; x < W + 40; x += 28) {
-    ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x + 14, 0);
-    ctx.lineTo(x, 14);
-    ctx.lineTo(x - 14, 14);
-    ctx.closePath();
-    ctx.fill();
-  }
-  ctx.restore();
+  drawHazardStripe(ctx, 0, 0, W, 14);
 
   // Header
   ctx.fillStyle = "#D4FF00";
-  ctx.font = "italic 900 30px sans-serif";
-  ctx.fillText(`/// ${data.year} ANIMATCH AWARDS /// MY PICKS`, padX, 74);
+  ctx.font = "italic 900 28px sans-serif";
+  ctx.fillText(`/// ${data.year} ANIMATCH AWARDS /// MY PICKS`, padX, 70);
 
   ctx.fillStyle = "#FFFFFF";
-  ctx.font = "900 52px sans-serif";
-  ctx.fillText(data.title.slice(0, 22), padX, 138);
+  ctx.font = "900 50px sans-serif";
+  ctx.fillText(fitText(ctx, data.title, W - padX * 2), padX, 134);
 
   ctx.fillStyle = "#9CA3AF";
-  ctx.font = "600 22px sans-serif";
-  ctx.fillText(`已锁定 ${picks.length} / ${data.awards.length} 个年度奖项 · GENERATED BY ANIMATCH`, padX, 182);
+  ctx.font = "700 21px sans-serif";
+  ctx.fillText(`已锁定 ${N} / ${totalAwards} 项年度奖项 · ${cols}×${rows} 自适应方阵 · ANIMATCH`, padX, 178);
 
-  // Cards
-  for (let i = 0; i < picks.length; i++) {
+  // Draw nominated award cards
+  const awardFontSize = cols >= 6 ? 13 : cols >= 5 ? 14 : 16;
+  const titleFontSize = cols >= 6 ? 16 : cols >= 5 ? 18 : 21;
+  const subFontSize = cols >= 6 ? 12 : 13;
+  const badgeH = cols >= 6 ? 26 : 32;
+  const badgeW = cols >= 6 ? 92 : 112;
+
+  for (let i = 0; i < N; i++) {
     const item = picks[i];
     const col = i % cols;
     const row = Math.floor(i / cols);
-    const x = padX + col * (cardW + gap);
+    const x = startX + col * (cardW + gap);
     const y = headerH + row * (cardH + gap);
-    const bandH = item.candidate.workTitle && item.candidate.workTitle !== item.candidate.title ? 112 : 96;
-    const imgH = cardH - bandH;
 
     ctx.fillStyle = "#18181D";
     ctx.fillRect(x, y, cardW, cardH);
     ctx.strokeStyle = "#2A2A32";
-    ctx.lineWidth = 3;
+    ctx.lineWidth = 2.5;
     ctx.strokeRect(x, y, cardW, cardH);
 
-    // Draw cover (direct for mzstatic/COS, proxy fallback for others)
+    // Draw cover (direct for mzstatic, proxy fallback for others)
     if (item.candidate.coverUrl) {
       const rawUrl = item.candidate.coverUrl;
       const loadSrc = rawUrl.startsWith("/")
@@ -159,31 +227,170 @@ async function exportNominationPoster(data: Detail, entries: NominationEntry[]) 
 
     // Top-left acid badge
     ctx.fillStyle = "#D4FF00";
-    ctx.fillRect(x, y, 118, 34);
+    ctx.fillRect(x, y, badgeW, badgeH);
     ctx.fillStyle = "#000000";
-    ctx.font = "italic 900 18px sans-serif";
-    ctx.fillText(`${String(item.idx).padStart(2, "0")} / PICK`, x + 10, y + 23);
+    ctx.font = `italic 900 ${cols >= 6 ? 14 : 16}px sans-serif`;
+    ctx.fillText(`${String(item.idx).padStart(2, "0")} / PICK`, x + 8, y + badgeH - 7);
 
     // Bottom info band
+    const bandY = y + imgH;
     ctx.fillStyle = "#0E0E11";
-    ctx.fillRect(x, y + cardH - bandH, cardW, bandH);
+    ctx.fillRect(x, bandY, cardW, bandH);
+    const padCard = cols >= 6 ? 10 : 12;
+    const maxTextW = cardW - padCard * 2;
+
     ctx.fillStyle = "#D4FF00";
-    ctx.font = "700 15px sans-serif";
-    ctx.fillText(item.awardTitle.slice(0, 16), x + 14, y + cardH - bandH + 30);
+    ctx.font = `700 ${awardFontSize}px sans-serif`;
+    ctx.fillText(fitText(ctx, item.awardTitle, maxTextW), x + padCard, bandY + (cols >= 6 ? 21 : 25));
+
     ctx.fillStyle = "#FFFFFF";
-    ctx.font = "800 21px sans-serif";
-    ctx.fillText(item.candidate.title.slice(0, 14), x + 14, y + cardH - bandH + 64);
+    ctx.font = `800 ${titleFontSize}px sans-serif`;
+    ctx.fillText(fitText(ctx, item.candidate.title, maxTextW), x + padCard, bandY + (cols >= 6 ? 46 : 54));
+
     if (item.candidate.workTitle && item.candidate.workTitle !== item.candidate.title) {
       ctx.fillStyle = "#9CA3AF";
-      ctx.font = "600 14px sans-serif";
-      ctx.fillText(item.candidate.workTitle.slice(0, 19), x + 14, y + cardH - bandH + 92);
+      ctx.font = `600 ${subFontSize}px sans-serif`;
+      ctx.fillText(fitText(ctx, item.candidate.workTitle, maxTextW), x + padCard, bandY + (cols >= 6 ? 67 : 78));
+    }
+  }
+
+  // Tail-row Adaptive Filler Card (彻底消灭尾行留白)
+  if (emptySlots > 0) {
+    const fx = startX + remainder * (cardW + gap);
+    const fy = headerH + (rows - 1) * (cardH + gap);
+    const fw = emptySlots * cardW + (emptySlots - 1) * gap;
+    const fh = cardH;
+    const topWork = findTopWork(entries);
+
+    // Card base
+    ctx.fillStyle = "#15151B";
+    ctx.fillRect(fx, fy, fw, fh);
+    ctx.strokeStyle = "#D4FF00";
+    ctx.lineWidth = 3;
+    ctx.strokeRect(fx + 1.5, fy + 1.5, fw - 3, fh - 3);
+
+    // Top & bottom hazard stripes inside filler card
+    drawHazardStripe(ctx, fx + 3, fy + 3, fw - 6, 10);
+    drawHazardStripe(ctx, fx + 3, fy + fh - 13, fw - 6, 10);
+
+    if (emptySlots === 1) {
+      // Compact vertical badge card
+      const cx = fx + fw / 2;
+      ctx.textAlign = "center";
+
+      ctx.fillStyle = "#FF2A54";
+      ctx.fillRect(fx + 16, fy + 32, fw - 32, 26);
+      ctx.fillStyle = "#FFFFFF";
+      ctx.font = "900 13px sans-serif";
+      ctx.fillText("SPECIAL EDITION", cx, fy + 50);
+
+      ctx.fillStyle = "#D4FF00";
+      ctx.font = `italic 900 ${cols >= 6 ? 56 : 72}px sans-serif`;
+      ctx.fillText(String(data.year), cx, fy + fh * 0.42);
+
+      // LOCKED N/42 badge
+      const pillW = Math.min(fw - 28, 172);
+      ctx.fillStyle = "#D4FF00";
+      ctx.fillRect(cx - pillW / 2, fy + fh * 0.50, pillW, 34);
+      ctx.fillStyle = "#000000";
+      ctx.font = "italic 900 16px sans-serif";
+      ctx.fillText(`LOCKED ${N}/${totalAwards}`, cx, fy + fh * 0.50 + 23);
+
+      // Divider
+      ctx.strokeStyle = "#2A2A32";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(fx + 22, fy + fh * 0.70);
+      ctx.lineTo(fx + fw - 22, fy + fh * 0.70);
+      ctx.stroke();
+
+      ctx.fillStyle = "#FFFFFF";
+      ctx.font = "900 15px sans-serif";
+      ctx.fillText("ANIMATCH AWARDS", cx, fy + fh * 0.80);
+
+      ctx.fillStyle = "#9CA3AF";
+      ctx.font = "700 12px sans-serif";
+      ctx.fillText(fitText(ctx, "animatch.sparrowland.xyz", fw - 20), cx, fy + fh * 0.88);
+      ctx.textAlign = "left";
+    } else {
+      // Wide horizontal magazine data card (emptySlots >= 2)
+      const leftPad = 32;
+      const splitX = fx + Math.round(fw * 0.62);
+
+      // Left zone: Personal stats & top anime
+      ctx.fillStyle = "#D4FF00";
+      ctx.font = "italic 900 20px sans-serif";
+      ctx.fillText(`/// ${data.year} PERSONAL REPORT`, fx + leftPad, fy + 58);
+
+      ctx.fillStyle = "#FFFFFF";
+      ctx.font = "900 34px sans-serif";
+      ctx.fillText(`已锁定 ${N} / ${totalAwards} 项年度大赏`, fx + leftPad, fy + 110);
+
+      // Segmented charge bar
+      const segTotal = 14;
+      const segFilled = Math.max(1, Math.round((N / totalAwards) * segTotal));
+      const segW = Math.min(26, Math.floor((splitX - fx - leftPad * 2 - (segTotal - 1) * 6) / segTotal));
+      for (let s = 0; s < segTotal; s++) {
+        ctx.fillStyle = s < segFilled ? "#D4FF00" : "#2A2A32";
+        ctx.fillRect(fx + leftPad + s * (segW + 6), fy + 132, segW, 12);
+      }
+
+      if (topWork) {
+        ctx.fillStyle = "#FF2A54";
+        ctx.font = "800 16px sans-serif";
+        ctx.fillText(`年度本命（提名次数最多 · 出现 ${topWork.count} 次）`, fx + leftPad, fy + 196);
+
+        ctx.fillStyle = "#FFFFFF";
+        ctx.font = "900 30px sans-serif";
+        ctx.fillText(fitText(ctx, `《${topWork.title}》`, splitX - fx - leftPad - 24), fx + leftPad, fy + 240);
+      }
+
+      ctx.fillStyle = "#9CA3AF";
+      ctx.font = "600 16px sans-serif";
+      ctx.fillText("这一年追过的新番、角色、OP/ED 与神回，在此留档。", fx + leftPad, fy + fh - 42);
+
+      // Vertical dashed divider
+      ctx.save();
+      ctx.strokeStyle = "#2A2A32";
+      ctx.lineWidth = 2;
+      ctx.setLineDash([8, 6]);
+      ctx.beginPath();
+      ctx.moveTo(splitX, fy + 34);
+      ctx.lineTo(splitX, fy + fh - 34);
+      ctx.stroke();
+      ctx.restore();
+
+      // Right zone: Stamp + CTA + URL
+      const rx = splitX + (fx + fw - splitX) / 2;
+      const rightW = fx + fw - splitX - 36;
+      ctx.textAlign = "center";
+
+      ctx.fillStyle = "#D4FF00";
+      ctx.font = "italic 900 66px sans-serif";
+      ctx.fillText(String(data.year), rx, fy + fh * 0.40);
+
+      ctx.fillStyle = "#FFFFFF";
+      ctx.font = "900 22px sans-serif";
+      ctx.fillText("交出你的年度最佳", rx, fy + fh * 0.56);
+
+      const urlPillW = Math.min(rightW, 300);
+      ctx.fillStyle = "#D4FF00";
+      ctx.fillRect(rx - urlPillW / 2, fy + fh * 0.65, urlPillW, 38);
+      ctx.fillStyle = "#000000";
+      ctx.font = "900 15px sans-serif";
+      ctx.fillText(fitText(ctx, "animatch.sparrowland.xyz/awards", urlPillW - 16), rx, fy + fh * 0.65 + 24);
+
+      ctx.fillStyle = "#9CA3AF";
+      ctx.font = "700 13px sans-serif";
+      ctx.fillText("ANIMATCH ANNUAL ANIME AWARDS", rx, fy + fh - 40);
+      ctx.textAlign = "left";
     }
   }
 
   // Footer
   ctx.fillStyle = "#6B7280";
-  ctx.font = "700 18px sans-serif";
-  ctx.fillText(`ANIMATCH ${data.year} ANNUAL ANIME AWARDS · animatch.sparrowland.xyz`, padX, H - 40);
+  ctx.font = "700 17px sans-serif";
+  ctx.fillText(`ANIMATCH ${data.year} ANNUAL ANIME AWARDS · animatch.sparrowland.xyz/awards`, padX, H - 30);
 
   const link = document.createElement("a");
   link.download = `animatch-${data.year}-my-picks.png`;

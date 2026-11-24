@@ -12,17 +12,63 @@ export type NominationSummary = {
     supporters: { name: string; reason: string; mediaUrl: string }[] }[];
 };
 
-const groups = [
-  ["作品综合", "最佳动画", "最佳单集", "最佳动画电影", "最佳短篇 / 特别篇"],
-  ["角色", "最佳男主角", "最佳女主角", "最佳男配角", "最佳女配角", "最佳 CP", "最佳反派"],
-  ["制作", "最佳监督", "最佳编剧", "最佳男声优", "最佳女声优", "最佳配乐"],
-  ["音乐", "最佳 OP", "最佳 ED", "最佳动画音乐"],
-  ["来源与类型", "最佳原创动画", "最佳改编动画", "最佳续作动画", "最佳恋爱动画", "最佳喜剧动画", "最佳治愈动画", "最佳战斗动画", "最佳异世界动画"],
-  ["观众感受", "最惊喜动画", "最失望动画", "最想安利动画", "最怪但我喜欢"],
-  ["演出作画", "最佳作画片段", "最佳演出回", "最有记忆点场面"]
+export const AWARD_TEMPLATE: AwardDefinition[] = [
+  // 1. 作品综合（GRAND PRIX）
+  { id: "award-0-0", category: "作品综合", title: "年度最佳动画" },
+  { id: "award-0-1", category: "作品综合", title: "年度“神回”奖" },
+  { id: "award-0-2", category: "作品综合", title: "年度最佳动画电影" },
+  { id: "award-0-3", category: "作品综合", title: "年度最佳短篇 / 特别篇" },
+
+  // 2. 角色（CHARACTER）
+  { id: "award-1-0", category: "角色", title: "最佳男主角" },
+  { id: "award-1-1", category: "角色", title: "最佳女主角" },
+  { id: "award-1-2", category: "角色", title: "最佳男配角" },
+  { id: "award-1-3", category: "角色", title: "最佳女配角" },
+  { id: "award-1-4", category: "角色", title: "最佳 CP" },
+  { id: "award-1-5", category: "角色", title: "最佳反派 / 宿敌" },
+  { id: "award-1-6", category: "角色", title: "最佳动画非人类角色" },
+  { id: "award-1-7", category: "角色", title: "年度 XP 暴击奖" },
+  { id: "award-1-8", category: "角色", title: "年度“妈妈！”奖" },
+
+  // 3. 制作（STAFF & STUDIO）
+  { id: "award-2-5", category: "制作", title: "最佳动画公司" },
+  { id: "award-2-0", category: "制作", title: "最佳监督" },
+  { id: "award-2-1", category: "制作", title: "最佳编剧" },
+  { id: "award-2-2", category: "制作", title: "最佳男声优" },
+  { id: "award-2-3", category: "制作", title: "最佳女声优" },
+
+  // 4. 音乐（MUSIC）
+  { id: "award-2-4", category: "音乐", title: "最佳配乐" },
+  { id: "award-3-0", category: "音乐", title: "年度“绝不跳过”OP" },
+  { id: "award-3-1", category: "音乐", title: "年度“绝不跳过”ED" },
+  { id: "award-3-2", category: "音乐", title: "年度私藏单曲" },
+
+  // 5. 来源与类型（SOURCE & GENRE）
+  { id: "award-4-0", category: "来源与类型", title: "最佳原创动画" },
+  { id: "award-4-8", category: "来源与类型", title: "最佳漫改动画" },
+  { id: "award-4-9", category: "来源与类型", title: "最佳小说改动画" },
+  { id: "award-4-10", category: "来源与类型", title: "最佳游戏改动画" },
+  { id: "award-4-2", category: "来源与类型", title: "最佳续作动画" },
+  { id: "award-4-3", category: "来源与类型", title: "最佳恋爱动画" },
+  { id: "award-4-11", category: "来源与类型", title: "最佳百合动画" },
+  { id: "award-4-4", category: "来源与类型", title: "最佳喜剧动画" },
+  { id: "award-4-5", category: "来源与类型", title: "最佳治愈动画" },
+  { id: "award-4-7", category: "来源与类型", title: "最佳异世界动画" },
+
+  // 6. 演出与视觉（VISUAL & DIRECTION）
+  { id: "award-6-3", category: "演出与视觉", title: "最佳美术风格" },
+  { id: "award-6-0", category: "演出与视觉", title: "年度“经费在燃烧”奖" },
+  { id: "award-6-1", category: "演出与视觉", title: "最佳演出回" },
+  { id: "award-6-2", category: "演出与视觉", title: "最有记忆点场面" },
+
+  // 7. 观众感受与整活（VIBES & FUN）
+  { id: "award-5-0", category: "观众感受与整活", title: "年度黑马动画" },
+  { id: "award-5-1", category: "观众感受与整活", title: "年度金酸梅奖" },
+  { id: "award-5-2", category: "观众感受与整活", title: "年度“求求你快看吧”奖" },
+  { id: "award-5-3", category: "观众感受与整活", title: "年度“电波对上了”奖" },
+  { id: "award-5-4", category: "观众感受与整活", title: "年度最佳动画神人奖" },
+  { id: "award-5-5", category: "观众感受与整活", title: "年度“快端上来吧”奖" }
 ];
-export const AWARD_TEMPLATE: AwardDefinition[] = groups.flatMap(([category, ...titles], group) =>
-  titles.map((title, index) => ({ id: `award-${group}-${index}`, category, title: `年度${title}` })));
 export const CEREMONY_STATUS: Record<string, string> = { OPEN: "征集提名", FROZEN: "整理入围", PUBLISHED: "入围已公布", LIVE: "正在颁奖", COMPLETED: "年度回顾" };
 
 function invalid(message: string): never { throw new AppError(message, 400, "AWARD_INVALID"); }
@@ -61,9 +107,21 @@ export function revisionInput(value: unknown): number {
   return Number(value);
 }
 export function referenceKindForAward(award: AwardDefinition): NomineeReference["kind"] | null {
-  if (award.category === "演出作画" || award.category === "音乐" || award.title.includes("单集") || award.title.includes("CP")) return null;
+  if (award.title.includes("配乐")) return "subject";
+  if (award.title.includes("美术风格")) return "subject";
+  if (award.title.includes("神人")) return "character";
+  if (
+    award.category === "演出作画" ||
+    award.category === "演出与视觉" ||
+    award.category === "音乐" ||
+    award.title.includes("单集") ||
+    award.title.includes("神回") ||
+    award.title.includes("CP")
+  ) {
+    return null;
+  }
   if (award.category === "角色") return "character";
-  if (award.category === "制作" && !award.title.includes("配乐")) return "person";
+  if (award.category === "制作") return "person";
   return "subject";
 }
 export function referenceUrl(reference: NomineeReference): string {

@@ -69,9 +69,15 @@ export function EditorialCandidatePicker({
   const [creditFilter, setCreditFilter] = useState("");
   const [creditPage, setCreditPage] = useState(0);
 
-  // Song picker local filter for OP / ED / 动画音乐
-  const isMusicAward = award.category === "音乐";
-  const defaultSongKind = award.title.includes("OP") ? "OP" : award.title.includes("ED") ? "ED" : "ALL";
+  // Song picker local filter for OP / ED / 私藏单曲 (exclude 最佳配乐 which picks 2026 anime directly)
+  const isMusicAward = award.category === "音乐" && !award.title.includes("配乐");
+  const defaultSongKind = award.title.includes("OP")
+    ? "OP"
+    : award.title.includes("ED")
+      ? "ED"
+      : award.title.includes("私藏")
+        ? "INSERT"
+        : "ALL";
   const [songKindFilter, setSongKindFilter] = useState<string>(defaultSongKind);
   const [songQuery, setSongQuery] = useState("");
   const [songPage, setSongPage] = useState(0);
