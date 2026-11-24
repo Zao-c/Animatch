@@ -23,7 +23,7 @@ export function SongMatchCard({ track, boardId, side, disabled, onPick }: {
       <SongPlayerPopover label="歌曲详情">
         <div className="space-y-1 text-left">
           <p className="break-words font-semibold text-white">{track.title}</p>
-          <p className="break-words text-zinc-300">{track.anime || (track.kind === "OTHER" ? "音乐曲目" : "所属动画未填写")}</p>
+          {track.anime ? <p className="break-words text-zinc-300">{track.anime}</p> : null}
           <p className="break-words">{track.artist || "歌手未填写"} · {KIND_LABELS[track.kind]}</p>
           {(track.year || track.quarter) && <p className="text-slate-400">{track.year ?? "年份未知"} 年 · {track.quarter ? `第 ${track.quarter} 季度` : "季度未知"}</p>}
         </div>
@@ -31,7 +31,7 @@ export function SongMatchCard({ track, boardId, side, disabled, onPick }: {
     </div>}
   >
     <div className="min-w-0 pb-2">
-      <p className="line-clamp-2 min-h-8 break-words text-xs font-semibold leading-4 text-zinc-300 sm:text-sm" title={track.anime || "动画来源未填写"}>{track.anime || (track.kind === "OTHER" ? "音乐曲目" : "动画来源未填写")}</p>
+      {track.anime ? <p className="line-clamp-2 min-h-8 break-words text-xs font-semibold leading-4 text-zinc-300 sm:text-sm" title={track.anime}>{track.anime}</p> : null}
       <p className="mt-1 truncate text-xs text-slate-400" title={track.artist}>{track.artist || "歌手未填写"} · {KIND_LABELS[track.kind]}</p>
     </div>
   </MatchCardFrame>;

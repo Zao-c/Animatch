@@ -3,7 +3,7 @@ import { promisify } from "node:util";
 import { AppError } from "./app-error";
 const scrypt = promisify(scryptCallback);
 export function passwordInput(value: unknown): string {
-  if (typeof value !== "string" || value.length < 8 || value.length > 128) throw new AppError("个人密码需为 8–128 个字符", 400);
+  if (typeof value !== "string" || value.length < 6 || value.length > 128) throw new AppError("密码需为 6–128 个字符", 400);
   return value;
 }
 export async function hashPassword(value: string) {

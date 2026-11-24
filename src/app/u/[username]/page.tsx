@@ -240,7 +240,7 @@ export default function UserProfilePage() {
                       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                         {contentTab === "pools" && profile.publicPools.map(pool => <ProfileMediaCard key={pool.id}
                           href={"/pools/" + pool.id} title={pool.name} covers={pool.coverUrls}
-                          meta={pool.animeCount + " 部动画 · " + pool.tierListCount + " 份个人对决"} description={pool.description ?? undefined} />)}
+                          meta={pool.animeCount + " 项 · " + pool.tierListCount + " 份个人对决"} description={pool.description ?? undefined} />)}
                         {contentTab === "shares" && profile.publicTierLists.map(tl => <ProfileMediaCard key={tl.token}
                           href={"/share/tier/" + tl.token} title={tl.title} covers={tl.coverUrls}
                           meta={tl.animeCount + " 部作品 · " + tl.comparisonCount + " 场对决"} description={tl.poolName} />)}

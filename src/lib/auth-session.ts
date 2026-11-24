@@ -58,16 +58,14 @@ export async function loginWithFriendCode(input: {
       if (changed.count !== 1) throw new AppError("恢复码已使用，请重新获取", 409);
       return prisma.user.findUniqueOrThrow({ where: { id: existing.id }, select: friendAuthUserSelect });
     }
-    const sharedLogin = typeof input.password === "string" && safeEqual(input.password, FRIEND_SHARED_PASSWORD);
-    if (!sharedLogin && (!existing.passwordHash || !await verifyPassword(input.password, existing.passwordHash))) throw new AppError("用户名或密码不正确，可使用页面提示的群共用密码", 401);
+    const legacySharedOk = !existing.passwordHash && typeof input.password === "string" && safeEqual(input.password, FRIEND_SHARED_PASSWORD);
+    const personalOk = existing.passwordHash ? await verifyPassword(input.password, existing.passwordHash) : false;
+    if (!legacySharedOk && !personalOk) throw new AppError("用户名或密码不正确", 401);
     const user = await prisma.user.findFirst({ where: { id: existing.id, authVersion: existing.authVersion, deletedAt: null }, select: friendAuthUserSelect });
     if (!user) throw new AppError("密码刚刚发生变化，请重新登录", 409);
     return user;
   }
-  const inviteCode = typeof input.inviteCode === "string" ? input.inviteCode.trim() : "";
-  const sharedLogin = typeof input.password === "string" && safeEqual(input.password, FRIEND_SHARED_PASSWORD);
-  if (!sharedLogin && !safeEqual(inviteCode, getFriendInviteCode())) throw new AppError("新账号请使用群共用密码，或填写有效的群邀请码", 401);
-  const passwordHash = sharedLogin ? null : await hashPassword(passwordInput(input.password));
+  const passwordHash = await hashPassword(passwordInput(input.password));
   return prisma.user.create({ data: { username, name: username, passwordHash, authVersion: 1 }, select: friendAuthUserSelect });
 }
 

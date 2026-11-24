@@ -7,6 +7,39 @@ import { resolveTierRows, type PoolTierConfig } from "./tier-config";
 import { buildManualBoardShare, validateManualBoard, type ManualBoardData, type ManualBoardLayout } from "./manual-board";
 import type { PublicTierShare } from "./client-api";
 
+export async function getGuestManualBoard(poolId: string): Promise<ManualBoardData> {
+  const pool = await prisma.customPool.findUnique({
+    where: { id: poolId },
+    include: { poolAnime: { orderBy: { position: "asc" }, include: { anime: true } } }
+  });
+  if (!pool || pool.deletedAt || (pool.visibility !== "PUBLIC" && pool.visibility !== "UNLISTED")) {
+    throw new AppError("番组不存在或未公开。", 404, "POOL_NOT_FOUND");
+  }
+  const rows = resolveTierRows(pool.tierConfig as unknown as PoolTierConfig | null);
+  return {
+    pool: { id: pool.id, name: pool.name },
+    title: `${pool.name} · Tier List`.slice(0, 100),
+    revision: 0,
+    layout: { rows, tiers: Object.fromEntries(rows.map((row) => [row.id, []])) },
+    items: pool.poolAnime.map((entry) => {
+      const display = getEffectiveAnimeDisplay(entry);
+      return {
+        animeId: entry.animeId,
+        title: display.title,
+        coverUrl: display.coverUrl,
+        imageUrl: entry.anime.imageUrl,
+        imageLargeUrl: entry.anime.imageLargeUrl,
+        imageMediumUrl: entry.anime.imageMediumUrl,
+        imageSmallUrl: entry.anime.imageSmallUrl,
+        thumbnailUrl: entry.anime.thumbnailUrl,
+        source: entry.anime.source,
+        animeType: display.animeType ?? undefined
+      };
+    }),
+    shareUrl: null
+  };
+}
+
 export async function getManualBoard(ownerId: string, poolId: string): Promise<ManualBoardData> {
   const pool = await prisma.customPool.findUnique({ where: { id: poolId }, include: {
     poolAnime: { orderBy: { position: "asc" }, include: { anime: true } }

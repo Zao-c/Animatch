@@ -30,6 +30,7 @@ import {
   type PoolVisibilityValue
 } from "@/lib/pool-labels";
 import { labelAnimeTag } from "@/lib/anime-tag-dictionary";
+import { formatPoolItemCount, inferPoolType } from "@/lib/pool-type";
 
 type PoolFilter = "ALL" | PoolManagementStatus;
 type PoolSort = "UPDATED" | "ANIME_COUNT" | "COMPARISON_COUNT" | "NAME";
@@ -644,7 +645,7 @@ function PoolCard({
           ) : null}
           <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-slate-400">
             {!isPublicView ? <AppBadge tone={toneForStatus(uiStatus)}>{statusLabel}</AppBadge> : null}
-            {animeCount > 0 ? <span>{animeCount} 部动画</span> : null}
+            {animeCount > 0 ? <span>{formatPoolItemCount(animeCount, inferPoolType(pool))}</span> : null}
             {!isPublicView && comparisonCount > 0 ? <span>{comparisonLabel}</span> : null}
             {!isPublicView && isArchived ? <AppBadge tone="danger">已归档</AppBadge> : null}
           </div>
@@ -679,7 +680,7 @@ function PoolCard({
                     </div>
                   ) : (
                     <p className="text-xs leading-5 text-slate-400">
-                      {pool.communitySummary.participantCount} 人参与 · {sampleLabelText(pool.communitySummary.sampleLabel)}
+                      {pool.communitySummary.participantCount} 人参与{sampleLabelText(pool.communitySummary.sampleLabel)}
                     </p>
                   )}
                 </>
@@ -692,7 +693,7 @@ function PoolCard({
               <AppButton
                 onClick={() =>
                   canPromptLoginToMatch
-                    ? window.location.assign(`/login?next=${encodeURIComponent(`/pools/${pool.id}`)}`)
+                    ? window.location.assign(`/pools/${pool.id}/guest-match`)
                     : onOpenRun(pool, "match")
                 }
                 disabled={isMutating}
@@ -701,7 +702,7 @@ function PoolCard({
                 className="min-w-0 whitespace-nowrap px-2 text-xs sm:px-3 sm:text-sm"
               >
                 {isOpening ? "正在进入…" : canPromptLoginToMatch
-                  ? "登录后对决"
+                  ? "试玩对决"
                   : hasOngoingMatch
                     ? "继续对决"
                     : isPublicView && pool.visibility === "PUBLIC"

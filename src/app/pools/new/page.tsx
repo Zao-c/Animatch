@@ -7,6 +7,7 @@ import { AppCard } from "@/components/ui/AppCard";
 import { usePoolCreation } from "@/lib/use-pool-creation";
 import { PoolCreationNotice } from "@/components/PoolCreationNotice";
 import { QuickImportPanel } from "@/components/QuickImportPanel";
+import { POOL_TYPE_OPTIONS, type PoolType } from "@/lib/pool-type";
 
 const NAME_CHIPS = ["四月新番", `${new Date().getFullYear()} 年度动画`, "恋爱番对决", "JUMP 系作品", "我的补番清单"];
 
@@ -17,12 +18,14 @@ export default function NewPoolPage() {
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [visibility, setVisibility] = useState<"PRIVATE" | "UNLISTED" | "PUBLIC">("PRIVATE");
+  const [poolType, setPoolType] = useState<PoolType>("ANIME");
   const isSubmitting = creation.busy;
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (creation.locked || quickBusy) return;
-    await creation.submit({ name: name.trim(), description: description.trim(), visibility });
+    const typeMeta = POOL_TYPE_OPTIONS.find((item) => item.value === poolType);
+    await creation.submit({ name: name.trim(), description: description.trim(), visibility, tags: typeMeta ? [typeMeta.tagToken] : undefined });
   }
 
   function applyNameChip(value: string) {
@@ -67,6 +70,27 @@ export default function NewPoolPage() {
                   {chip}
                 </button>
               ))}
+            </div>
+
+            <div>
+              <span className="text-sm font-semibold text-slate-200">番组类型</span>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {POOL_TYPE_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    aria-pressed={poolType === opt.value}
+                    onClick={() => setPoolType(opt.value)}
+                    className={`min-h-10 rounded-xl border px-4 text-xs font-medium transition-colors ${
+                      poolType === opt.value
+                        ? "border-white/35 bg-white/[0.12] text-white"
+                        : "border-white/10 bg-[#101216] text-zinc-400 hover:border-white/25 hover:text-zinc-200"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
             <label className="block">

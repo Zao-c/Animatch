@@ -16,7 +16,7 @@ import { useUnsavedChanges } from "@/lib/use-unsaved-changes";
 import { useRecoverableDraft } from "@/lib/use-recoverable-draft";
 import { DraftRecoveryNotice } from "./DraftRecoveryNotice";
 
-export function ManualTierBoard({ initial, ownerId }: { initial: ManualBoardData; ownerId: string }) {
+export function ManualTierBoard({ initial, ownerId, guest = false }: { initial: ManualBoardData; ownerId: string; guest?: boolean }) {
   const [board, setBoard] = useState(initial);
   const [savedContent, setSavedContent] = useState(() => JSON.stringify({ title: initial.title.trim(), layout: initial.layout }));
   const dirty = JSON.stringify({ title: board.title.trim(), layout: board.layout }) !== savedContent;
@@ -223,9 +223,21 @@ export function ManualTierBoard({ initial, ownerId }: { initial: ManualBoardData
       <div><p className="text-xs font-semibold uppercase tracking-[0.16em] text-zinc-400">自由排榜 · {board.pool.name}</p><h1 className="mt-1 text-2xl font-black sm:text-3xl">制作我的 Tier List</h1></div>
       <Link href={`/pools/${board.pool.id}`} className={appButtonClasses({ variant: "ghost" })}>返回番组</Link>
     </header>
+    {guest && (
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/[0.08] bg-[#14161b] px-4 py-2.5 text-xs text-zinc-300">
+        <span>游客试排模式 · 可自由拖拽与导出图片，不计入社区统计。</span>
+        <Link href={`/login?next=${encodeURIComponent(`/pools/${board.pool.id}/tier-maker`)}`} className="font-medium text-white underline underline-offset-4">
+          登录后云端保存 →
+        </Link>
+      </div>
+    )}
     <div className="flex flex-wrap items-end gap-3 rounded-xl border border-white/[0.08] bg-[#14161b] p-4">
       <label className="w-full min-w-0 text-xs text-slate-400 sm:w-auto sm:min-w-[200px] sm:flex-1">榜单标题<input className="anime-field mt-1 block w-full" maxLength={100} value={board.title} disabled={busy} onChange={(event) => { setBoard({ ...board, title: event.target.value }); }} /></label>
-      <AppButton variant="primary" onClick={() => save()} disabled={busy || !board.title.trim()}>{busy ? "处理中…" : "保存草稿"}</AppButton>
+      {guest ? (
+        <Link href={`/login?next=${encodeURIComponent(`/pools/${board.pool.id}/tier-maker`)}`} className={appButtonClasses({ variant: "primary" })}>登录后保存</Link>
+      ) : (
+        <AppButton variant="primary" onClick={() => save()} disabled={busy || !board.title.trim()}>{busy ? "处理中…" : "保存草稿"}</AppButton>
+      )}
       <AppButton variant="secondary" onClick={exportPng} disabled={busy || ranked.size === 0}>导出图片</AppButton>
       <label className="flex min-h-11 items-center gap-2 text-xs text-slate-300">
         <input
@@ -237,7 +249,7 @@ export function ManualTierBoard({ initial, ownerId }: { initial: ManualBoardData
         />
         显示作品名称
       </label>
-      <AppButton variant="secondary" onClick={() => { if (window.confirm("生成公开链接后，任何拿到链接的人都能查看当前已分档的作品。继续分享？")) void save(true); }} disabled={busy || ranked.size === 0 || !board.title.trim()}>{board.shareUrl ? "更新分享" : "分享榜单"}</AppButton>
+      {!guest && <AppButton variant="secondary" onClick={() => { if (window.confirm("生成公开链接后，任何拿到链接的人都能查看当前已分档的作品。继续分享？")) void save(true); }} disabled={busy || ranked.size === 0 || !board.title.trim()}>{board.shareUrl ? "更新分享" : "分享榜单"}</AppButton>}
       <span className={`text-xs ${dirty ? "text-amber-200" : "text-slate-400"}`}>{dirty ? recovery.ready && !recovery.storageError ? "未保存到账号 · 此标签页暂存" : "有未保存修改" : board.revision ? "草稿已保存" : "新榜单"}</span>
     </div>
     {error && <p role="alert" className="rounded-xl border border-red-400/30 bg-red-950/30 p-3 text-sm text-red-200">{error}</p>}

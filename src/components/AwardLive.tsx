@@ -37,9 +37,28 @@ export function AwardLive({ id, mode }: { id: string; mode: Mode }) {
   useEffect(() => {
     let stopped = false, timer: ReturnType<typeof setTimeout>;
     const counter = requestVersion;
-    const tick = async () => { await refresh(); if (!stopped) timer = setTimeout(tick, 4000); };
-    void tick(); return () => { stopped = true; clearTimeout(timer); counter.current++; };
-  }, [refresh]);
+    const tick = async () => {
+      if (typeof document === "undefined" || !document.hidden) {
+        await refresh();
+      }
+      if (!stopped && mode !== "results") {
+        timer = setTimeout(tick, 4000);
+      }
+    };
+    const onVisible = () => {
+      if (!document.hidden && !stopped && mode !== "results") {
+        void refresh();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    void tick();
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+      counter.current++;
+    };
+  }, [refresh, mode]);
   useEffect(() => { setReason(""); setWinnerKeys([]); setNotice(""); }, [selected]);
 
   async function control(action: string, extra: Record<string, unknown> = {}) {
@@ -106,7 +125,26 @@ export function AwardLive({ id, mode }: { id: string; mode: Mode }) {
       {!revealed.length && <p className="py-12 text-center text-slate-400">尚未揭晓，结果会在主持人公布后出现在这里。</p>}
       <div className="grid gap-4 sm:grid-cols-2">{data.awards.filter((a) => category === "全部" || a.category === category).map((a) => {
         const d = revealed.find((item) => item.awardId === a.id); if (!d) return null;
-        return <article key={a.id} className="rounded-xl border border-amber-200/20 p-5"><p className="text-xs text-amber-200">{a.category} · {methodLabels[d.method]}</p><h2 className="mt-2 text-xl font-bold">{a.title}</h2><p className="mt-4 break-words text-lg text-amber-100">{d.winners.map((w) => w.title).join(" / ") || "本项空缺"}</p>{d.reason && <p className="mt-3 break-words text-sm text-slate-300">{d.reason}</p>}<details className="mt-4 text-sm"><summary className="cursor-pointer py-2 text-slate-400">入围与历轮记录</summary><p className="mt-2">{data.published.find((p) => p.awardId === a.id)?.candidates.map((c) => c.title).join("、") || "无入围"}</p>{data.rounds.filter((r) => r.awardId === a.id && r.tally).map((r) => <div className="mt-3 border-t border-white/10 pt-3" key={r.id}>第 {r.number} 轮 · {r.tally!.voters} 人参与 · {r.tally!.abstained} 人弃权{r.candidates.map((c) => <p className="mt-1" key={c.key}>{c.title}：{r.tally!.counts[c.key]} 票</p>)}</div>)}</details></article>;
+        const isGrand = a.title.includes("最佳动画") && !a.title.includes("电影") && !a.title.includes("原创") && !a.title.includes("改编") && !a.title.includes("续作");
+        const finalRound = [...data.rounds].reverse().find((r) => r.awardId === a.id && r.tally);
+        const totalVotes = finalRound?.tally ? Object.values(finalRound.tally.counts).reduce((sum, n) => sum + n, 0) : 0;
+        return <article key={a.id} className={`rounded-2xl border p-5 ${isGrand ? "border-amber-200/40 bg-gradient-to-br from-amber-200/[0.08] to-[#14161b] sm:col-span-2" : "border-amber-200/20 bg-[#14161b]"}`}>
+          <div className="flex items-center justify-between gap-2 text-xs text-amber-200/90"><span>{a.category}</span><span>{methodLabels[d.method]}</span></div>
+          <h2 className="mt-2 text-lg font-semibold text-zinc-200">{a.title}</h2>
+          <p className={`mt-3 break-words font-semibold text-amber-100 ${isGrand ? "text-2xl sm:text-3xl" : "text-xl"}`}>{d.winners.map((w) => w.title).join(" / ") || "本项空缺"}</p>
+          {d.reason && <p className="mt-3 break-words text-sm leading-6 text-zinc-300">{d.reason}</p>}
+          {finalRound?.tally && totalVotes > 0 && <div className="mt-4 space-y-1.5 border-t border-white/[0.08] pt-3">
+            {finalRound.candidates.map((c) => {
+              const count = finalRound.tally!.counts[c.key] ?? 0;
+              const pct = Math.round((count / totalVotes) * 100);
+              return <div key={c.key} className="space-y-1 text-xs">
+                <div className="flex justify-between gap-2 text-zinc-300"><span className="truncate">{c.title}</span><span className="shrink-0 font-mono tabular-nums text-zinc-400">{count} 票 ({pct}%)</span></div>
+                <div className="h-1.5 overflow-hidden rounded-full bg-white/[0.06]"><div className="h-full rounded-full bg-amber-200/70" style={{ width: `${pct}%` }} /></div>
+              </div>;
+            })}
+          </div>}
+          <details className="mt-3 text-xs"><summary className="cursor-pointer py-1.5 text-zinc-400">入围名单</summary><p className="mt-1.5 text-zinc-300">{data.published.find((p) => p.awardId === a.id)?.candidates.map((c) => c.title).join("、") || "无入围"}</p></details>
+        </article>;
       })}</div></section> : host && rehearsing ? <AwardRehearsal awards={data.awards} published={data.published} initialAwardId={selected} onExit={() => { setRehearsing(false); void refresh(); }} /> : host ? <div className="grid items-start gap-4 lg:grid-cols-[260px_minmax(0,1fr)]">
       <aside className={`${box} lg:sticky lg:top-24`}>
         <h2 className="font-bold">节目单 <span className="ml-2 text-sm font-normal text-slate-400">{selectedIndex + 1} / {data.awards.length}</span></h2>

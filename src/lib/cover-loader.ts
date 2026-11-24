@@ -7,7 +7,7 @@ const abortError = () => new DOMException("Aborted", "AbortError");
 export class CoverRequestQueue {
   private active = { local: 0, remote: 0 };
   private waiting: Task[] = [];
-  constructor(private createImage: () => HTMLImageElement = () => new Image(), private limits = { local: 2, remote: 4 }) {}
+  constructor(private createImage: () => HTMLImageElement = () => new Image(), private limits = { local: 4, remote: 12 }) {}
   load(source: string, { signal, priority = 0, timeoutMs = 10000 }: Options): Promise<string> {
     if (signal.aborted) return Promise.reject(abortError());
     const lane: Lane = source.startsWith("/") ? "local" : "remote";

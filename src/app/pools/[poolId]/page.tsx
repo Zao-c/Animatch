@@ -34,6 +34,7 @@ import {
 import { exportShareCardAsPng } from "@/lib/share-export";
 import { formatTierExportTimestamp, sanitizeFilenameSegment } from "@/lib/tier-export";
 import { labelAnimeTag } from "@/lib/anime-tag-dictionary";
+import { formatPoolItemCount, inferPoolType } from "@/lib/pool-type";
 import { AppBadge } from "@/components/ui/AppBadge";
 import { AppButton, appButtonClasses } from "@/components/ui/AppButton";
 import { AppCard } from "@/components/ui/AppCard";
@@ -1193,7 +1194,7 @@ export default function PoolDetailPage({ params }: { params: { poolId: string } 
             {formatOfficialDemo(pool.isOfficialDemo) ? (
               <AppBadge tone="source">{formatOfficialDemo(pool.isOfficialDemo)}</AppBadge>
             ) : null}
-            <AppBadge tone="muted">{pool.anime.length} 部动画</AppBadge>
+            <AppBadge tone="muted">{formatPoolItemCount(pool.anime.length, inferPoolType(pool))}</AppBadge>
             <AppBadge tone="source">{sourceSummary}</AppBadge>
             <AppBadge tone={canStart ? "success" : "warning"}>
               {isArchived ? "已归档" : pool.anime.length >= 2 ? "可开始" : "待添加"}

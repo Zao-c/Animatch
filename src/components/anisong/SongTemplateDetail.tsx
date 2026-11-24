@@ -168,7 +168,7 @@ export function SongTemplateDetail({ templateId }: { templateId: string }) {
                 </div>
                 <div className="space-y-1.5 p-2.5">
                   <h3 title={track.title} className="line-clamp-2 min-h-9 break-words text-xs font-bold leading-4">{track.title}</h3>
-                  <p title={track.anime || "动画来源未填写"} className="line-clamp-2 min-h-7 break-words text-[11px] leading-4 text-zinc-200">{track.anime || "动画来源未填写"} · {KIND_LABELS[track.kind]}</p>
+                  <p title={track.anime || KIND_LABELS[track.kind]} className="line-clamp-2 min-h-7 break-words text-[11px] leading-4 text-zinc-300">{track.anime ? `${track.anime} · ${KIND_LABELS[track.kind]}` : KIND_LABELS[track.kind]}</p>
                   <p className="truncate text-[11px] text-slate-400" title={track.artist}>{track.artist || "歌手未填写"}</p>
                   {playable ? <SongPlayer track={track} boardId="" templateId={templateId} minimal /> :
                     <p className="py-2 text-[11px] text-slate-500">暂无试听</p>}

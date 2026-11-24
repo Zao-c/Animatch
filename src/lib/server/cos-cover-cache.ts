@@ -197,15 +197,33 @@ const COS_CONTENT_TYPES: Record<string, { contentType: string; extension: string
 async function prepareCoverObject(source: CoverSource, downloaded: Buffer) {
   if (source.kind === "local") {
     const meta = await sharp(downloaded).metadata();
-    const format = meta.format ?? "png";
-    const type = COS_CONTENT_TYPES[format] ?? { contentType: "image/png", extension: "png" };
+    if (meta.format === "gif") {
+      return {
+        body: downloaded,
+        contentType: "image/gif",
+        extension: "gif",
+        format: "gif",
+        width: meta.width ?? null,
+        height: meta.height ?? null
+      };
+    }
+    const processed = await sharp(downloaded)
+      .rotate()
+      .resize({
+        width: 900,
+        height: 900,
+        fit: "inside",
+        withoutEnlargement: true
+      })
+      .webp({ quality: 84 })
+      .toBuffer({ resolveWithObject: true });
     return {
-      body: downloaded,
-      contentType: type.contentType,
-      extension: type.extension,
-      format,
-      width: meta.width ?? null,
-      height: meta.height ?? null
+      body: processed.data,
+      contentType: "image/webp",
+      extension: "webp",
+      format: "webp",
+      width: processed.info.width ?? null,
+      height: processed.info.height ?? null
     };
   }
 

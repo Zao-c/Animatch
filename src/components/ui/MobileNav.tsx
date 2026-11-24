@@ -37,7 +37,7 @@ export function MobileNav({ items }: { items: readonly NavItem[] }) {
   return (
     <details
       ref={menuRef}
-      className="relative xl:hidden"
+      className="relative lg:hidden"
       onBlur={(event) => {
         if (event.relatedTarget instanceof Node && !event.currentTarget.contains(event.relatedTarget)) {
           event.currentTarget.open = false;
