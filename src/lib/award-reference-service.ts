@@ -62,10 +62,11 @@ export function referenceId(value: string | null): number {
   if (!Number.isSafeInteger(id) || id <= 0 || id > 2_147_483_647) throw new AppError("资料编号无效", 400);
   return id;
 }
-export async function searchAwardReferences(query: string, kind: NomineeReference["kind"], music = false): Promise<ReferenceCard[]> {
+export async function searchAwardReferences(query: string, kind: NomineeReference["kind"], music = false, book = false): Promise<ReferenceCard[]> {
   const keyword = query.trim();
   if (keyword.length < 2 || keyword.length > 100) throw new AppError("请输入 2–100 字的名称", 400);
-  const response = obj(await request(`/search/${kind}s?limit=8&offset=0`, { keyword, ...(kind === "subject" ? { filter: { type: [music ? 3 : 2] } } : {}) }));
+  const subjectType = book ? 1 : music ? 3 : 2;
+  const response = obj(await request(`/search/${kind}s?limit=8&offset=0`, { keyword, ...(kind === "subject" ? { filter: { type: [subjectType] } } : {}) }));
   return list(response.data).map((item) => normalizeReferenceCard(item, kind)).filter((item): item is ReferenceCard => item !== null);
 }
 export async function getAwardReference(kind: NomineeReference["kind"], id: number): Promise<ReferenceDetail> {

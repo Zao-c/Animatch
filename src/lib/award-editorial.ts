@@ -11,6 +11,8 @@ export const CATEGORY_THEMES: Record<string, CategoryTheme> = {
   "来源与类型": { accent: "#A855F7", en: "SOURCE & GENRE" },
   "演出与视觉": { accent: "#22C55E", en: "VISUAL & DIRECTION" },
   "观众感受与整活": { accent: "#FF6B2B", en: "VIBES & FUN" },
+  "延伸推荐": { accent: "#38BDF8", en: "BOOKS & MANGA" },
+  "玩家自创": { accent: "#F472B6", en: "CUSTOM AWARDS" },
   // Legacy aliases
   "演出作画": { accent: "#22C55E", en: "VISUAL & DIRECTION" },
   "观众感受": { accent: "#FF6B2B", en: "VIBES & FUN" }
@@ -23,6 +25,7 @@ export function getCategoryTheme(category: string): CategoryTheme {
 export const CORE_AWARD_TITLES = new Set([
   "年度最佳动画",
   "年度“神回”奖",
+  "年度金酸梅奖",
   "最佳男主角",
   "最佳女主角",
   "年度“绝不跳过”OP",
@@ -90,13 +93,19 @@ export const AWARD_PLAIN_NOTES: Record<string, string> = {
 
   // 7. 观众感受与整活
   "年度黑马动画": "开播前没抱期待，看完最惊喜的年度黑马",
-  "年度金酸梅奖": "“我为什么要看完这个？”——本年度最令人失望的作品",
+  "年度金酸梅奖": "“我为什么要看完这个？”——本年度最差、最灾难的动画作品（必提名）",
+  "年度最让人失望奖": "开播前期待拉满，看完心理落差最大、最令人失望的作品",
   "年度“求求你快看吧”奖": "冷门或宝藏，恨不得按头安利给全群人的作品",
   "年度“电波对上了”奖": "虽然怪/有病但我爱看，电波完美契合的私藏",
   "年度最佳动画神人奖": "精神状态遥遥领先，本年度最抽象、最离谱的神人角色",
-  "年度“快端上来吧”奖": "明年最期待、已经等不及想看的新番"
+  "年度“快端上来吧”奖": "明年最期待、已经等不及想看的新番",
+
+  // 8. 延伸推荐
+  "年度推荐漫画": "本年度最值得安利给群友的漫画作品",
+  "年度推荐小说": "本年度最值得安利给群友的轻小说 / 网络小说 / 文学作品"
 };
 
-export function getAwardNote(title: string): string {
+export function getAwardNote(title: string, customNote?: string): string {
+  if (customNote && customNote.trim()) return customNote.trim();
   return AWARD_PLAIN_NOTES[title] ?? "每项最多锁定 3 个席位，不了解可直接跳过";
 }

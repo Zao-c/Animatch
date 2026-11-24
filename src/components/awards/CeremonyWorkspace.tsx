@@ -97,6 +97,7 @@ async function exportNominationPoster(data: Detail, entries: NominationEntry[]) 
             idx: idx + 1,
             awardTitle: award.title,
             category: award.category,
+            custom: Boolean(award.custom),
             kind: referenceKindForAward(award),
             candidate: first
           }
@@ -106,7 +107,8 @@ async function exportNominationPoster(data: Detail, entries: NominationEntry[]) 
 
   const N = picks.length;
   if (!N) return;
-  const totalAwards = data.awards.length;
+  const officialTotal = data.awards.filter((a) => !a.custom).length;
+  const totalAwards = Math.max(officialTotal, N);
 
   // Dynamic column count C based on N
   const cols =
@@ -225,12 +227,12 @@ async function exportNominationPoster(data: Detail, entries: NominationEntry[]) 
       }
     }
 
-    // Top-left acid badge
-    ctx.fillStyle = "#D4FF00";
-    ctx.fillRect(x, y, badgeW, badgeH);
-    ctx.fillStyle = "#000000";
+    // Top-left acid badge (magenta for custom awards)
+    ctx.fillStyle = item.custom ? "#FF2A54" : "#D4FF00";
+    ctx.fillRect(x, y, item.custom ? badgeW + 6 : badgeW, badgeH);
+    ctx.fillStyle = item.custom ? "#FFFFFF" : "#000000";
     ctx.font = `italic 900 ${cols >= 6 ? 14 : 16}px sans-serif`;
-    ctx.fillText(`${String(item.idx).padStart(2, "0")} / PICK`, x + 8, y + badgeH - 7);
+    ctx.fillText(item.custom ? "CUSTOM" : `${String(item.idx).padStart(2, "0")} / PICK`, x + 8, y + badgeH - 7);
 
     // Bottom info band
     const bandY = y + imgH;
@@ -427,6 +429,12 @@ export function CeremonyWorkspace({ ceremonyId, embedded = false }: { ceremonyId
   const [mergeFrom, setMergeFrom] = useState("");
   const [mergeTo, setMergeTo] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
+  const [joinedCustomIds, setJoinedCustomIds] = useState<string[]>([]);
+  const [showCustomForm, setShowCustomForm] = useState(false);
+  const [customTitle, setCustomTitle] = useState("");
+  const [customNote, setCustomNote] = useState("");
+  const [customKind, setCustomKind] = useState<"subject" | "character" | "person" | "free">("subject");
+  const [creatingCustom, setCreatingCustom] = useState(false);
 
   const editVersion = useRef(0);
   const saving = useRef(false);
@@ -475,6 +483,47 @@ export function CeremonyWorkspace({ ceremonyId, embedded = false }: { ceremonyId
     }, 1500);
     return () => clearTimeout(timer);
   }, [entries, dirty, busy, autoSaving, autoPaused, data?.canEdit, deleted]);
+
+  async function handleCreateCustomAward() {
+    if (!data || creatingCustom) return;
+    const title = customTitle.trim();
+    if (title.length < 2) {
+      setError("自定义奖项名称至少需要 2 个字");
+      return;
+    }
+    setCreatingCustom(true);
+    setError("");
+    setNotice("");
+    try {
+      const res = await featureRequest<{ award: Detail["awards"][number]; existed: boolean }>(`${api}/custom-awards`, {
+        method: "POST",
+        body: JSON.stringify({ title, note: customNote.trim(), kind: customKind })
+      });
+      setData((old) => {
+        if (!old) return old;
+        const alreadyIn = old.awards.some((a) => a.id === res.award.id);
+        return alreadyIn ? old : { ...old, awards: [...old.awards, res.award] };
+      });
+      setJoinedCustomIds((old) => (old.includes(res.award.id) ? old : [...old, res.award.id]));
+      setCustomTitle("");
+      setCustomNote("");
+      setShowCustomForm(false);
+      setExpandedId(res.award.id);
+      setNotice(
+        res.existed
+          ? `「${res.award.title}」已存在，已直接加入你的提名册！`
+          : `已创建自创奖项「${res.award.title}」，现在就可以锁定候选并导出到海报！`
+      );
+      setTimeout(() => {
+        const el = document.getElementById(`award-band-${res.award.id}`);
+        if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+      }, 80);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "创建自定义奖项失败");
+    } finally {
+      setCreatingCustom(false);
+    }
+  }
 
   function updateEntry(entry: NominationEntry) {
     editVersion.current++;
@@ -713,16 +762,31 @@ export function CeremonyWorkspace({ ceremonyId, embedded = false }: { ceremonyId
     );
   }
 
+  const officialAwards = data.awards.filter((a) => !a.custom);
+  const customAwards = data.awards.filter((a) => a.custom);
+  const joinedCustomSet = new Set([
+    ...joinedCustomIds,
+    ...entries.filter((e) => e.candidates.some((c) => c.title.trim())).map((e) => e.awardId)
+  ]);
+  const myCustomAwards = customAwards.filter((a) => joinedCustomSet.has(a.id));
+  const customCounts = data.customAwardCounts ?? {};
+  const poolCustomAwards = customAwards
+    .filter((a) => !joinedCustomSet.has(a.id))
+    .sort((a, b) => (customCounts[b.id] ?? 0) - (customCounts[a.id] ?? 0));
+
   const progress = ballotProgress(
     entries.map((e) => ({ ...e, candidates: e.candidates.filter((c) => c.title.trim()) })),
-    data.awards
+    officialAwards
   );
+  const customNominatedCount = myCustomAwards.filter((a) =>
+    entries.some((e) => e.awardId === a.id && !e.skipped && e.candidates.some((c) => c.title.trim()))
+  ).length;
   const canEdit = data.status === "OPEN" && new Date(data.deadline).getTime() > clock;
   const totalSlotsPicked = entries.reduce((sum, e) => sum + e.candidates.filter((c) => c.title.trim()).length, 0);
-  const segments = Math.min(12, Math.max(5, data.awards.length));
-  const filledSegments = data.awards.length ? Math.round(((progress.nominated + progress.skipped) / data.awards.length) * segments) : 0;
-  const coreAwards = data.awards.filter((a) => isCoreAwardTitle(a.title));
-  const extraAwards = data.awards.filter((a) => !isCoreAwardTitle(a.title));
+  const segments = Math.min(12, Math.max(5, officialAwards.length));
+  const filledSegments = officialAwards.length ? Math.round(((progress.nominated + progress.skipped) / officialAwards.length) * segments) : 0;
+  const coreAwards = officialAwards.filter((a) => isCoreAwardTitle(a.title));
+  const extraAwards = officialAwards.filter((a) => !isCoreAwardTitle(a.title));
   const orgAward = data.awards.find((a) => a.id === organizerAwardId) ?? data.awards[0];
   const orgSummary = data.organizer?.summaries.find((s) => s.awardId === orgAward.id);
 
@@ -771,7 +835,10 @@ export function CeremonyWorkspace({ ceremonyId, embedded = false }: { ceremonyId
             <h2 className="mt-2 text-xl font-black tracking-tight text-white sm:text-2xl">
               {award.title}
             </h2>
-            <p className="mt-1 text-sm text-[#9CA3AF]">{getAwardNote(award.title)}</p>
+            <p className="mt-1 text-sm text-[#9CA3AF]">
+              {getAwardNote(award.title, award.note)}
+              {award.custom && award.createdBy ? ` · 由 ${award.createdBy} 发起` : ""}
+            </p>
           </div>
 
           <button
@@ -1358,8 +1425,8 @@ export function CeremonyWorkspace({ ceremonyId, embedded = false }: { ceremonyId
 
             {/* Category Jump Bar */}
             <div className="mt-3 flex gap-2 overflow-x-auto pb-0.5">
-              {categories.map((cat) => {
-                const first = data.awards.find((a) => a.category === cat);
+              {categories.filter((c) => c !== "玩家自创").map((cat) => {
+                const first = officialAwards.find((a) => a.category === cat);
                 const theme = getCategoryTheme(cat);
                 return (
                   <button
@@ -1373,6 +1440,17 @@ export function CeremonyWorkspace({ ceremonyId, embedded = false }: { ceremonyId
                   </button>
                 );
               })}
+              <button
+                type="button"
+                onClick={() => {
+                  const el = document.getElementById("custom-awards-hub");
+                  if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+                }}
+                className="shrink-0 border border-[#F472B6]/60 bg-[#18181D] px-3 py-1 text-xs font-extrabold text-[#F472B6] transition-colors hover:bg-[#F472B6] hover:text-black"
+                style={{ borderLeftWidth: 3, borderLeftColor: "#F472B6" }}
+              >
+                + 玩家自创{customAwards.length > 0 ? ` (${customAwards.length})` : ""}
+              </button>
             </div>
           </div>
         </div>
@@ -1415,6 +1493,158 @@ export function CeremonyWorkspace({ ceremonyId, embedded = false }: { ceremonyId
                   </section>
                 </>
               )}
+
+              {/* Custom Awards Hub (Self-create + Reuse Community Custom Awards) */}
+              <div className="street-hazard h-3 w-full" aria-hidden="true" />
+              <section id="custom-awards-hub" className="scroll-mt-36 space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <span className="street-skew bg-[#F472B6] px-3 py-1 text-xs font-black text-black">
+                      <span className="street-unskew street-num">CUSTOM AWARDS</span>
+                    </span>
+                    <div>
+                      <h2 className="text-base font-black text-white">玩家自创奖项 · 自由整活与跟投</h2>
+                      <p className="text-xs text-[#9CA3AF]">
+                        创建自己的「年度 XXX」或一键复用群友自创奖项，填写后自动排进你的年度海报，高人气奖项将被后台统计采纳。
+                      </p>
+                    </div>
+                  </div>
+                  {canEdit && (
+                    <button
+                      type="button"
+                      onClick={() => setShowCustomForm((v) => !v)}
+                      className="street-btn-acid street-clip-sm px-4 py-2 text-xs font-black"
+                    >
+                      {showCustomForm ? "收起创建表单" : "+ 自创一个年度奖项"}
+                    </button>
+                  )}
+                </div>
+
+                {/* Create Custom Award Form */}
+                {showCustomForm && canEdit && (
+                  <div className="space-y-3 border-2 border-[#F472B6] bg-[#18181D] p-5 shadow-[4px_4px_0_#F472B6]">
+                    <p className="street-num text-xs font-black text-[#F472B6]">CREATE CUSTOM AWARD · 不限数量</p>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <input
+                        maxLength={40}
+                        className="min-h-10 w-full rounded-sm border-2 border-[#2A2A32] bg-[#0E0E11] px-3 py-2 text-sm text-white placeholder:text-[#6B7280] focus:border-[#D4FF00]"
+                        placeholder="奖项名称（例：年度最佳败犬 / 年度最强颜艺）"
+                        value={customTitle}
+                        onChange={(e) => setCustomTitle(e.target.value)}
+                      />
+                      <input
+                        maxLength={120}
+                        className="min-h-10 w-full rounded-sm border-2 border-[#2A2A32] bg-[#0E0E11] px-3 py-2 text-sm text-white placeholder:text-[#6B7280] focus:border-[#D4FF00]"
+                        placeholder="一句话说明（选填）"
+                        value={customNote}
+                        onChange={(e) => setCustomNote(e.target.value)}
+                      />
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                      <span className="font-bold text-[#9CA3AF]">候选类型：</span>
+                      {([
+                        ["subject", "动画作品"],
+                        ["character", "角色"],
+                        ["person", "制作 / 声优"],
+                        ["free", "自由整活 / 名场面"]
+                      ] as const).map(([val, label]) => (
+                        <button
+                          key={val}
+                          type="button"
+                          onClick={() => setCustomKind(val)}
+                          className={`border-2 px-3 py-1.5 font-extrabold transition-colors ${
+                            customKind === val
+                              ? "border-[#D4FF00] bg-[#D4FF00] text-black"
+                              : "border-[#2A2A32] bg-[#0E0E11] text-[#9CA3AF] hover:text-white"
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="flex justify-end gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setShowCustomForm(false)}
+                        className="border border-[#2A2A32] bg-[#0E0E11] px-4 py-2 text-xs font-bold text-[#9CA3AF] hover:text-white"
+                      >
+                        取消
+                      </button>
+                      <button
+                        type="button"
+                        disabled={creatingCustom || customTitle.trim().length < 2}
+                        onClick={() => void handleCreateCustomAward()}
+                        className="street-btn-acid px-5 py-2 text-xs font-black disabled:opacity-40"
+                      >
+                        {creatingCustom ? "创建中…" : "确认创建并加入我的提名"}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* User's Joined / Created Custom Awards */}
+                {myCustomAwards.length > 0 && (
+                  <div className="space-y-4">
+                    <p className="street-num text-xs font-bold text-[#D4FF00]">
+                      MY CUSTOM AWARDS · 已加入我的提名册（{myCustomAwards.length} 项{customNominatedCount > 0 ? `，已填 ${customNominatedCount} 项` : ""}）
+                    </p>
+                    {myCustomAwards.map((award) => renderAwardBand(award, data.awards.findIndex((x) => x.id === award.id)))}
+                  </div>
+                )}
+
+                {/* Community Custom Awards Pool (One-Click Follow / Reuse) */}
+                <div className="border-2 border-[#2A2A32] bg-[#18181D] p-5">
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-sm font-black text-white">
+                      群友自创奖项池 · 点击一键跟投（{poolCustomAwards.length}）
+                    </p>
+                    <span className="text-xs text-[#9CA3AF]">按参与人数排序，加入后自动同步进你的个人海报</span>
+                  </div>
+                  {poolCustomAwards.length > 0 ? (
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      {poolCustomAwards.map((award) => {
+                        const count = customCounts[award.id] ?? 0;
+                        return (
+                          <div
+                            key={award.id}
+                            className="flex items-start justify-between gap-3 border-2 border-[#2A2A32] bg-[#0E0E11] p-3.5 transition-colors hover:border-[#F472B6]"
+                          >
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="street-num bg-[#F472B6]/20 px-1.5 py-0.5 text-[10px] font-extrabold text-[#F472B6]">
+                                  {count > 0 ? `${count} 人跟投` : "新发起"}
+                                </span>
+                                {award.createdBy && (
+                                  <span className="text-[11px] text-[#6B7280]">by {award.createdBy}</span>
+                                )}
+                              </div>
+                              <p className="mt-1.5 text-sm font-black text-white">{award.title}</p>
+                              {award.note && <p className="mt-0.5 line-clamp-2 text-xs text-[#9CA3AF]">{award.note}</p>}
+                            </div>
+                            <button
+                              type="button"
+                              disabled={!canEdit}
+                              onClick={() => {
+                                setJoinedCustomIds((old) => (old.includes(award.id) ? old : [...old, award.id]));
+                                setExpandedId(award.id);
+                              }}
+                              className="shrink-0 border-2 border-[#D4FF00] bg-[#18181D] px-3 py-1.5 text-xs font-extrabold text-[#D4FF00] hover:bg-[#D4FF00] hover:text-black disabled:opacity-40"
+                            >
+                              + 跟投
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <p className="py-4 text-center text-xs text-[#9CA3AF]">
+                      {customAwards.length > 0
+                        ? "当前所有群友自创奖项都已加入你的提名册，也可以点右上角继续发起新奖项！"
+                        : "还没有群友发起自创奖项，点右上角「+ 自创一个年度奖项」当第一个整活先锋！"}
+                    </p>
+                  )}
+                </div>
+              </section>
             </div>
 
             {/* Right Sticky Quick-Jump Index */}
@@ -1423,7 +1653,7 @@ export function CeremonyWorkspace({ ceremonyId, embedded = false }: { ceremonyId
                 QUICK JUMP
               </p>
               <nav aria-label="奖项目录" className="mt-2 space-y-1">
-                {data.awards.map((a, idx) => {
+                {[...officialAwards, ...myCustomAwards].map((a, idx) => {
                   const e = entries.find((item) => item.awardId === a.id);
                   const filled = Boolean(e?.candidates.some((c) => c.title.trim()));
                   const skipped = Boolean(e?.skipped);
@@ -1438,7 +1668,9 @@ export function CeremonyWorkspace({ ceremonyId, embedded = false }: { ceremonyId
                       }`}
                     >
                       <span className="truncate">
-                        <span className="street-num mr-1.5 opacity-60">{String(idx + 1).padStart(2, "0")}</span>
+                        <span className="street-num mr-1.5 opacity-60">
+                          {a.custom ? "★" : String(idx + 1).padStart(2, "0")}
+                        </span>
                         {a.title.replace(/^年度/, "")}
                       </span>
                       <span
@@ -1451,6 +1683,17 @@ export function CeremonyWorkspace({ ceremonyId, embedded = false }: { ceremonyId
                     </button>
                   );
                 })}
+                <button
+                  type="button"
+                  onClick={() => {
+                    const el = document.getElementById("custom-awards-hub");
+                    if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+                  }}
+                  className="mt-2 flex w-full items-center justify-between border-t border-[#2A2A32] px-2.5 pt-2.5 text-left text-xs font-extrabold text-[#F472B6] hover:text-white"
+                >
+                  <span>+ 玩家自创奖项池</span>
+                  <span className="street-num">{customAwards.length}</span>
+                </button>
               </nav>
             </aside>
           </div>

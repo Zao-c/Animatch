@@ -1,9 +1,10 @@
+import crypto from "crypto";
 import { Prisma } from "@prisma/client";
 import { prisma } from "./db";
 import { AppError } from "./app-error";
 import { requireAwardAccess } from "./award-access";
 import type { CandidateMerge, PublishedAward } from "./award-live-types";
-import { nomineeKey } from "./award-nominations";
+import { nomineeKey, normalizeNomineeText } from "./award-nominations";
 import { ballotProgress, nominationSuggestions, objectInput, parseCeremony, parseEntries, parseShortlist, revisionInput, summarizeNominations,
   type AwardDefinition, type NominationEntry, type Shortlist } from "./award-nominations";
 
@@ -69,9 +70,25 @@ export async function getCeremony(id: string, userId: string) {
     const isOwner = event.ownerId === userId;
     const summaries = await submittedSummary(tx, id, awards);
     const shortlist = event.shortlist as Shortlist;
+    const customAwardIds = new Set(awards.filter((a) => a.custom).map((a) => a.id));
+    const customAwardCounts: Record<string, number> = {};
+    if (customAwardIds.size > 0) {
+      const allBallots = await tx.awardBallot.findMany({
+        where: { ceremonyId: id },
+        select: { draft: true, submitted: true }
+      });
+      for (const b of allBallots) {
+        const list = ((b.submitted ?? b.draft) as NominationEntry[]) ?? [];
+        for (const e of list) {
+          if (customAwardIds.has(e.awardId) && !e.skipped && e.candidates.some((c) => c.title.trim())) {
+            customAwardCounts[e.awardId] = (customAwardCounts[e.awardId] ?? 0) + 1;
+          }
+        }
+      }
+    }
     return {
       id, title: event.title, year: event.year, description: event.description, deadline: event.deadline.toISOString(),
-      status: event.status, revision: event.revision, awards, isOwner, ownerName: event.owner.name ?? event.owner.username ?? "组织者",
+      status: event.status, revision: event.revision, awards, customAwardCounts, isOwner, ownerName: event.owner.name ?? event.owner.username ?? "组织者",
       canEdit: event.status === "OPEN" && event.deadline > new Date(), submittedCount,
       mine: { revision: mine?.revision ?? 0, draft: (mine?.draft ?? []) as NominationEntry[], submitted: (mine?.submitted ?? null) as NominationEntry[] | null,
         submittedAt: mine?.submittedAt?.toISOString() ?? null, savedAt: mine?.updatedAt.toISOString() ?? null },
@@ -178,5 +195,46 @@ export async function ceremonyMembership(id: string, userId: string, input?: unk
     const mine = await tx.awardMember.findUnique({ where: { ceremonyId_userId: { ceremonyId: id, userId } } });
     return { title: event.title, accessMode: event.accessMode, isOwner, status: isOwner || event.accessMode === "LINK" ? "APPROVED" : mine?.status ?? "NONE",
       members: isOwner ? await tx.awardMember.findMany({ where: { ceremonyId: id }, select: { userId: true, status: true, user: { select: { username: true, name: true } } }, orderBy: { createdAt: "asc" } }) : [] };
+  });
+}
+
+export async function addCustomAward(id: string, userId: string, value: unknown) {
+  const input = objectInput(value);
+  const rawTitle = typeof input.title === "string" ? input.title.trim() : "";
+  if (rawTitle.length < 2 || rawTitle.length > 40) {
+    throw new AppError("自定义奖项名称需在 2–40 字之间", 400, "AWARD_INVALID");
+  }
+  const rawNote = typeof input.note === "string" ? input.note.trim().slice(0, 120) : "";
+  const rawKind = String(input.kind ?? "subject");
+  const kind: "subject" | "character" | "person" | "free" =
+    rawKind === "character" || rawKind === "person" || rawKind === "free" ? rawKind : "subject";
+
+  return prisma.$transaction(async (tx) => {
+    const event = await lockedEvent(tx, id);
+    await requireAwardAccess(tx, event, userId);
+    if (event.status !== "OPEN" || event.deadline <= new Date()) {
+      throw new AppError("征集已截止，暂时无法添加自创奖项", 409);
+    }
+    const awards = event.awards as AwardDefinition[];
+    const normTitle = normalizeNomineeText(rawTitle);
+    const existed = awards.find((a) => normalizeNomineeText(a.title) === normTitle);
+    if (existed) {
+      return { award: existed, existed: true };
+    }
+    const user = await tx.user.findUnique({ where: { id: userId }, select: { name: true, username: true } });
+    const created: AwardDefinition = {
+      id: `custom-${crypto.randomBytes(4).toString("hex")}`,
+      category: "玩家自创",
+      title: rawTitle,
+      ...(rawNote ? { note: rawNote } : {}),
+      custom: true,
+      kind,
+      createdBy: user?.name ?? user?.username ?? "群友"
+    };
+    await tx.awardCeremony.update({
+      where: { id },
+      data: { awards: json([...awards, created]) }
+    });
+    return { award: created, existed: false };
   });
 }

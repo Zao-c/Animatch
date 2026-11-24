@@ -1,6 +1,14 @@
 import { AppError } from "./app-error";
 
-export type AwardDefinition = { id: string; category: string; title: string };
+export type AwardDefinition = {
+  id: string;
+  category: string;
+  title: string;
+  note?: string;
+  custom?: boolean;
+  kind?: "subject" | "character" | "person" | "free";
+  createdBy?: string;
+};
 export type NomineeReference = { kind: "subject" | "person" | "character"; id: number };
 export type Nominee = { title: string; workTitle: string; reason: string; mediaUrl: string; coverUrl?: string; reference?: NomineeReference };
 export type SuggestedNominee = Pick<Nominee, "title" | "workTitle" | "coverUrl" | "reference"> & { key: string };
@@ -18,6 +26,7 @@ export const AWARD_TEMPLATE: AwardDefinition[] = [
   { id: "award-0-1", category: "作品综合", title: "年度“神回”奖" },
   { id: "award-0-2", category: "作品综合", title: "年度最佳动画电影" },
   { id: "award-0-3", category: "作品综合", title: "年度最佳短篇 / 特别篇" },
+  { id: "award-5-1", category: "作品综合", title: "年度金酸梅奖" },
 
   // 2. 角色（CHARACTER）
   { id: "award-1-0", category: "角色", title: "最佳男主角" },
@@ -63,11 +72,15 @@ export const AWARD_TEMPLATE: AwardDefinition[] = [
 
   // 7. 观众感受与整活（VIBES & FUN）
   { id: "award-5-0", category: "观众感受与整活", title: "年度黑马动画" },
-  { id: "award-5-1", category: "观众感受与整活", title: "年度金酸梅奖" },
+  { id: "award-5-6", category: "观众感受与整活", title: "年度最让人失望奖" },
   { id: "award-5-2", category: "观众感受与整活", title: "年度“求求你快看吧”奖" },
   { id: "award-5-3", category: "观众感受与整活", title: "年度“电波对上了”奖" },
   { id: "award-5-4", category: "观众感受与整活", title: "年度最佳动画神人奖" },
-  { id: "award-5-5", category: "观众感受与整活", title: "年度“快端上来吧”奖" }
+  { id: "award-5-5", category: "观众感受与整活", title: "年度“快端上来吧”奖" },
+
+  // 8. 延伸推荐（BOOKS & MANGA）
+  { id: "award-7-0", category: "延伸推荐", title: "年度推荐漫画" },
+  { id: "award-7-1", category: "延伸推荐", title: "年度推荐小说" }
 ];
 export const CEREMONY_STATUS: Record<string, string> = { OPEN: "征集提名", FROZEN: "整理入围", PUBLISHED: "入围已公布", LIVE: "正在颁奖", COMPLETED: "年度回顾" };
 
@@ -107,6 +120,9 @@ export function revisionInput(value: unknown): number {
   return Number(value);
 }
 export function referenceKindForAward(award: AwardDefinition): NomineeReference["kind"] | null {
+  if (award.custom && award.kind) {
+    return award.kind === "free" ? null : award.kind;
+  }
   if (award.title.includes("配乐")) return "subject";
   if (award.title.includes("美术风格")) return "subject";
   if (award.title.includes("神人")) return "character";

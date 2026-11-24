@@ -85,7 +85,8 @@ export function EditorialCandidatePicker({
   const kind = referenceKindForAward(award);
   const targetKind = kind ?? "subject";
   const selectedKeys = new Set(selected.map(nomineeKey));
-  const isSubjectAward = kind === "subject"; // Includes 最佳动画 & 最佳配乐!
+  const isBookAward = award.category === "延伸推荐";
+  const isSubjectAward = kind === "subject"; // Includes 最佳动画, 最佳配乐 & 延伸推荐!
   const isCharacterOrPerson = kind === "character" || kind === "person";
   const isSceneAward = kind === null && !isMusicAward;
 
@@ -121,7 +122,7 @@ export function EditorialCandidatePicker({
     try {
       const searchKind = mode === "work" ? "subject" : targetKind;
       const list = await featureRequest<ReferenceCard[]>(
-        `/api/award-references?kind=${searchKind}&q=${encodeURIComponent(query.trim())}&music=${isMusicAward && mode === "name"}`
+        `/api/award-references?kind=${searchKind}&q=${encodeURIComponent(query.trim())}&music=${isMusicAward && mode === "name"}&book=${isBookAward && mode === "name"}`
       );
       if (list.length > 0) {
         setCredits(null);
@@ -387,10 +388,12 @@ export function EditorialCandidatePicker({
             mode === "work"
               ? "搜索任意年份动画，查看它的角色或制作人员…"
               : isCharacterOrPerson
-                ? `直接搜 Bangumi ${kind === "person" ? "监督 / 编剧 / 声优" : "角色"}姓名…`
+                ? `直接搜 Bangumi ${kind === "person" ? "制作公司 / 监督 / 编剧 / 声优" : "角色"}姓名…`
                 : isMusicAward
                   ? "或者搜 Bangumi 音乐条目（不限年份）…"
-                  : "搜索 Bangumi 动画（不限年份，可搜跨年番或补番）…"
+                  : isBookAward
+                    ? "搜索 Bangumi 漫画 / 轻小说 / 书籍条目（也可手动填写并上传封面）…"
+                    : "搜索 Bangumi 动画（不限年份，可搜跨年番或补番）…"
           }
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => {
@@ -545,7 +548,7 @@ export function EditorialCandidatePicker({
       )}
 
       {/* ===== PURE 2026 ANIME SHELF (Behavior tailored strictly by award type!) ===== */}
-      {myAnime.length > 0 && (
+      {!isBookAward && myAnime.length > 0 && (
         <div>
           <p className="mb-2.5 flex flex-wrap items-center gap-2 text-sm font-bold text-white">
             <span className="street-num text-xs text-[#D4FF00]">2026 ANIME</span>

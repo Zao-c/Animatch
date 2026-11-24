@@ -11,6 +11,6 @@ export async function GET(request: Request) {
     if (mode === "detail") return ok(await getAwardReference(kind, referenceId(params.get("id"))), { headers: awardHeaders });
     if (mode === "credits" && kind !== "subject") return ok(await getAwardCredits(referenceId(params.get("id")), kind), { headers: awardHeaders });
     if (mode !== "search") throw new AppError("资料查询方式无效", 400);
-    return ok(await searchAwardReferences(params.get("q") ?? "", kind, params.get("music") === "true"), { headers: awardHeaders });
+    return ok(await searchAwardReferences(params.get("q") ?? "", kind, params.get("music") === "true", params.get("book") === "true"), { headers: awardHeaders });
   } catch (e) { return fromError(e); }
 }
