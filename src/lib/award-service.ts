@@ -35,7 +35,7 @@ export async function snapshotShortlist(tx: Prisma.TransactionClient, id: string
   const summaries = await submittedSummary(tx, id, awards);
   return awards.map((a) => ({ awardId: a.id, candidates: (shortlist[a.id] ?? []).flatMap((key) => {
     const c = summaries.find((s) => s.awardId === a.id)?.candidates.find((n) => n.key === key);
-    return c ? [{ key: c.key, title: c.title, workTitle: c.workTitle, ...(c.reference ? { reference: c.reference } : {}) }] : [];
+    return c ? [{ key: c.key, title: c.title, workTitle: c.workTitle, ...(c.coverUrl ? { coverUrl: c.coverUrl } : {}), ...(c.reference ? { reference: c.reference } : {}) }] : [];
   }) }));
 }
 export async function ensurePublishedSnapshot(id: string) {

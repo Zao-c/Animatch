@@ -1,65 +1,20 @@
 export type CategoryTheme = {
   accent: string;
-  softBg: string;
-  border: string;
-  gradient: string;
   en: string;
 };
 
 export const CATEGORY_THEMES: Record<string, CategoryTheme> = {
-  "作品综合": {
-    accent: "#fb7185",
-    softBg: "rgba(244, 63, 94, 0.14)",
-    border: "rgba(251, 113, 133, 0.34)",
-    gradient: "linear-gradient(135deg, rgba(136, 19, 55, 0.38) 0%, rgba(20, 22, 27, 0.96) 62%)",
-    en: "GRAND PRIX"
-  },
-  "角色": {
-    accent: "#60a5fa",
-    softBg: "rgba(59, 130, 246, 0.14)",
-    border: "rgba(96, 165, 250, 0.34)",
-    gradient: "linear-gradient(135deg, rgba(30, 58, 138, 0.36) 0%, rgba(20, 22, 27, 0.96) 62%)",
-    en: "CHARACTER"
-  },
-  "制作": {
-    accent: "#34d399",
-    softBg: "rgba(16, 185, 129, 0.14)",
-    border: "rgba(52, 211, 153, 0.34)",
-    gradient: "linear-gradient(135deg, rgba(6, 78, 59, 0.36) 0%, rgba(20, 22, 27, 0.96) 62%)",
-    en: "STAFF & CAST"
-  },
-  "音乐": {
-    accent: "#fbbf24",
-    softBg: "rgba(245, 158, 11, 0.14)",
-    border: "rgba(251, 191, 36, 0.34)",
-    gradient: "linear-gradient(135deg, rgba(120, 53, 15, 0.38) 0%, rgba(20, 22, 27, 0.96) 62%)",
-    en: "MUSIC"
-  },
-  "来源与类型": {
-    accent: "#c084fc",
-    softBg: "rgba(168, 85, 247, 0.14)",
-    border: "rgba(192, 132, 252, 0.34)",
-    gradient: "linear-gradient(135deg, rgba(88, 28, 135, 0.36) 0%, rgba(20, 22, 27, 0.96) 62%)",
-    en: "GENRE"
-  },
-  "观众感受": {
-    accent: "#fb923c",
-    softBg: "rgba(249, 115, 22, 0.14)",
-    border: "rgba(251, 146, 60, 0.34)",
-    gradient: "linear-gradient(135deg, rgba(124, 45, 18, 0.36) 0%, rgba(20, 22, 27, 0.96) 62%)",
-    en: "IMPRESSION"
-  },
-  "演出作画": {
-    accent: "#38bdf8",
-    softBg: "rgba(14, 165, 233, 0.14)",
-    border: "rgba(56, 189, 248, 0.34)",
-    gradient: "linear-gradient(135deg, rgba(12, 74, 110, 0.38) 0%, rgba(20, 22, 27, 0.96) 62%)",
-    en: "DIRECTION"
-  }
+  "作品综合": { accent: "#D4FF00", en: "GRAND PRIX" },
+  "角色": { accent: "#FF2A54", en: "CHARACTER" },
+  "制作": { accent: "#00E5FF", en: "STAFF & CAST" },
+  "音乐": { accent: "#FFB800", en: "SOUNDTRACK" },
+  "来源与类型": { accent: "#A855F7", en: "GENRE" },
+  "观众感受": { accent: "#FF6B2B", en: "IMPRESSION" },
+  "演出作画": { accent: "#22C55E", en: "DIRECTION" }
 };
 
 export function getCategoryTheme(category: string): CategoryTheme {
-  return CATEGORY_THEMES[category] ?? CATEGORY_THEMES["作品综合"];
+  return CATEGORY_THEMES[category] ?? { accent: "#D4FF00", en: "AWARD" };
 }
 
 export const AWARD_PLAIN_NOTES: Record<string, string> = {
@@ -99,5 +54,9 @@ export const AWARD_PLAIN_NOTES: Record<string, string> = {
 };
 
 export function getAwardNote(title: string): string {
-  return AWARD_PLAIN_NOTES[title] ?? "每项最多提名 3 位候选，不了解可直接跳过";
+  return AWARD_PLAIN_NOTES[title] ?? "每项最多锁定 3 个席位，不了解可直接跳过";
+}
+
+export function isCoreAwardIndex(index: number): boolean {
+  return index < 5;
 }

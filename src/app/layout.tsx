@@ -1,4 +1,13 @@
 import type { Metadata } from "next";
+import { Chakra_Petch } from "next/font/google";
+
+const chakraPetch = Chakra_Petch({
+  subsets: ["latin"],
+  weight: ["600", "700"],
+  style: ["normal", "italic"],
+  variable: "--font-chakra",
+  display: "swap"
+});
 import { Suspense } from "react";
 import { PlaytestFeedbackButton } from "@/components/PlaytestFeedbackButton";
 import "./globals.css";
@@ -18,7 +27,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="zh-CN">
+    <html lang="zh-CN" className={chakraPetch.variable}>
       <body>
         {children}
         <Suspense fallback={null}>

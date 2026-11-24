@@ -337,3 +337,125 @@ textarea:focus {
 .awards-display-font {
   font-family: "Hiragino Maru Gothic ProN", "Yuanti SC", "YouYuan", "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif;
 }
+
+/* ===== Dark Street Pop (ZZZ x P5) Awards Design System ===== */
+.street-bg {
+  background-color: #0e0e11;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.04) 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+
+.street-num {
+  font-family: var(--font-chakra), ui-sans-serif, system-ui, sans-serif;
+  font-style: italic;
+  text-transform: uppercase;
+}
+
+.street-clip {
+  clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 0 100%);
+}
+
+.street-clip-sm {
+  clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 0 100%);
+}
+
+.street-skew {
+  transform: skewX(-12deg);
+}
+
+.street-unskew {
+  display: inline-block;
+  transform: skewX(12deg);
+}
+
+.street-btn-acid {
+  background-color: #d4ff00;
+  color: #000000;
+  border: 2px solid #000000;
+  box-shadow: 4px 4px 0 #ffffff;
+  transition: transform 0.12s ease, box-shadow 0.12s ease, background-color 0.12s ease;
+}
+.street-btn-acid:hover:not(:disabled) {
+  transform: translate(-2px, -2px);
+  box-shadow: 6px 6px 0 #ffffff;
+}
+.street-btn-acid:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow: 2px 2px 0 #ffffff;
+}
+
+.street-btn-magenta {
+  background-color: #ff2a54;
+  color: #ffffff;
+  border: 2px solid #ffffff;
+  box-shadow: 4px 4px 0 #d4ff00;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+.street-btn-magenta:hover:not(:disabled) {
+  transform: translate(-2px, -2px);
+  box-shadow: 6px 6px 0 #d4ff00;
+}
+.street-btn-magenta:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow: 2px 2px 0 #d4ff00;
+}
+
+.street-card-invert {
+  background-color: #18181d;
+  color: #ffffff;
+  border: 2px solid #2a2a32;
+  transition: transform 0.14s ease, box-shadow 0.14s ease, background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+.street-card-invert:hover {
+  background-color: #d4ff00;
+  color: #000000;
+  border-color: #000000;
+  box-shadow: 5px 5px 0 #ffffff;
+  transform: translate(-2px, -2px);
+}
+.street-card-invert:hover .street-muted {
+  color: #27272a;
+}
+.street-card-invert:hover .street-ghost-num {
+  color: rgba(0, 0, 0, 0.16);
+}
+
+.street-hazard {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    #d4ff00 0 10px,
+    #0e0e11 10px 20px
+  );
+}
+
+@keyframes street-marquee {
+  0% { transform: translateX(0%); }
+  100% { transform: translateX(-50%); }
+}
+@keyframes street-marquee-rev {
+  0% { transform: translateX(-50%); }
+  100% { transform: translateX(0%); }
+}
+.street-marquee-left {
+  animation: street-marquee 34s linear infinite;
+}
+.street-marquee-right {
+  animation: street-marquee-rev 38s linear infinite;
+}
+.street-ticker {
+  animation: street-marquee 22s linear infinite;
+}
+
+@keyframes street-winner-pop {
+  0% { transform: scale(0.86); opacity: 0; }
+  65% { transform: scale(1.04); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+.street-winner-pop {
+  animation: street-winner-pop 0.42s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.street-outline-year {
+  color: transparent;
+  -webkit-text-stroke: 2.5px #d4ff00;
+}
