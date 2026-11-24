@@ -17,6 +17,19 @@ export function getCategoryTheme(category: string): CategoryTheme {
   return CATEGORY_THEMES[category] ?? { accent: "#D4FF00", en: "AWARD" };
 }
 
+export const CORE_AWARD_TITLES = new Set([
+  "年度最佳动画",
+  "年度最佳单集",
+  "年度最佳男主角",
+  "年度最佳女主角",
+  "年度最佳 OP",
+  "年度最佳 ED"
+]);
+
+export function isCoreAwardTitle(title: string): boolean {
+  return CORE_AWARD_TITLES.has(title);
+}
+
 export const AWARD_PLAIN_NOTES: Record<string, string> = {
   "年度最佳动画": "本年度综合表现最出色的动画作品",
   "年度最佳单集": "单集叙事、节奏或演出最突出的某一话",
@@ -32,10 +45,10 @@ export const AWARD_PLAIN_NOTES: Record<string, string> = {
   "年度最佳编剧": "剧本结构、对白或改编功力突出的编剧",
   "年度最佳男声优": "本年度配音表现最突出的男性声优",
   "年度最佳女声优": "本年度配音表现最突出的女性声优",
-  "年度最佳配乐": "原声配乐与画面氛围契合度最高的作品",
-  "年度最佳 OP": "片头曲音乐与片头画面的整体呈现",
-  "年度最佳 ED": "片尾曲音乐与片尾画面的整体呈现",
-  "年度最佳动画音乐": "插入曲、角色歌或专辑等动画相关音乐",
+  "年度最佳配乐": "原声配乐与画面氛围契合度最高的动画作品",
+  "年度最佳 OP": "片头曲音乐与片头画面的整体呈现（支持曲单试听）",
+  "年度最佳 ED": "片尾曲音乐与片尾画面的整体呈现（支持曲单试听）",
+  "年度最佳动画音乐": "插入曲、角色歌或专辑等动画相关音乐（支持曲单试听）",
   "年度最佳原创动画": "不依赖既有原作的原创企划作品",
   "年度最佳改编动画": "漫改、轻改或游改中改编质量突出的作品",
   "年度最佳续作动画": "保持水准或实现突破的续篇作品",
@@ -55,8 +68,4 @@ export const AWARD_PLAIN_NOTES: Record<string, string> = {
 
 export function getAwardNote(title: string): string {
   return AWARD_PLAIN_NOTES[title] ?? "每项最多锁定 3 个席位，不了解可直接跳过";
-}
-
-export function isCoreAwardIndex(index: number): boolean {
-  return index < 5;
 }
