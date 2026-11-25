@@ -57,17 +57,21 @@ export async function listCeremonies(userId: string) {
   return prisma.awardCeremony.findMany({ where: { OR: [{ ownerId: userId }, { ballots: { some: { userId } } }, { members: { some: { userId } } }] },
     select: { id: true, title: true, year: true, status: true, deadline: true, ownerId: true }, orderBy: { createdAt: "desc" }, take: 100 });
 }
-export async function getCeremony(id: string, userId: string) {
+export async function getCeremony(id: string, userId: string | null) {
   await ensurePublishedSnapshot(id);
   // A repeatable snapshot prevents leaking a just-changed phase or mixing ballot revisions.
   return prisma.$transaction(async (tx) => {
     const event = await tx.awardCeremony.findUnique({ where: { id }, include: { owner: { select: { name: true, username: true } } } });
     if (!event) throw new AppError("活动不存在", 404);
-    await requireAwardAccess(tx, event, userId);
+    if (userId) {
+      await requireAwardAccess(tx, event, userId);
+    } else if (event.accessMode !== "LINK") {
+      throw new AppError("请登录后申请加入此活动", 401);
+    }
     const awards = event.awards as AwardDefinition[];
-    const mine = await tx.awardBallot.findUnique({ where: { ceremonyId_userId: { ceremonyId: id, userId } } });
+    const mine = userId ? await tx.awardBallot.findUnique({ where: { ceremonyId_userId: { ceremonyId: id, userId } } }) : null;
     const submittedCount = await tx.awardBallot.count({ where: { ceremonyId: id, submittedAt: { not: null } } });
-    const isOwner = event.ownerId === userId;
+    const isOwner = Boolean(userId && event.ownerId === userId);
     const summaries = await submittedSummary(tx, id, awards);
     const shortlist = event.shortlist as Shortlist;
     const customAwardIds = new Set(awards.filter((a) => a.custom).map((a) => a.id));
@@ -88,7 +92,8 @@ export async function getCeremony(id: string, userId: string) {
     }
     return {
       id, title: event.title, year: event.year, description: event.description, deadline: event.deadline.toISOString(),
-      status: event.status, revision: event.revision, awards, customAwardCounts, isOwner, ownerName: event.owner.name ?? event.owner.username ?? "组织者",
+      status: event.status, revision: event.revision, awards, customAwardCounts, isOwner, isGuest: !userId,
+      ownerName: event.owner.name ?? event.owner.username ?? "组织者",
       canEdit: event.status === "OPEN" && event.deadline > new Date(), submittedCount,
       mine: { revision: mine?.revision ?? 0, draft: (mine?.draft ?? []) as NominationEntry[], submitted: (mine?.submitted ?? null) as NominationEntry[] | null,
         submittedAt: mine?.submittedAt?.toISOString() ?? null, savedAt: mine?.updatedAt.toISOString() ?? null },

@@ -2,9 +2,8 @@
 /* eslint-disable @next/next/no-img-element */
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
-import { AWARD_TEMPLATE, CEREMONY_STATUS } from "@/lib/award-nominations";
-import { getAwardNote, getCategoryTheme } from "@/lib/award-editorial";
+import { useMemo } from "react";
+import { CEREMONY_STATUS } from "@/lib/award-nominations";
 import { CeremonyWorkspace } from "@/components/awards/CeremonyWorkspace";
 
 type ActiveEvent = {
@@ -21,8 +20,6 @@ type HeroPoster = {
   coverUrl: string;
 };
 
-const CATEGORIES = [...new Set(AWARD_TEMPLATE.map((a) => a.category))];
-
 export function AwardsShowcase({
   signedIn,
   username,
@@ -37,7 +34,6 @@ export function AwardsShowcase({
   heroPosters: HeroPoster[];
 }) {
   const year = activeEvent?.year ?? 2026;
-  const [activeCategory, setActiveCategory] = useState<string>("全部");
 
   const posterRows = useMemo(() => {
     const base = heroPosters.length ? heroPosters : [];
@@ -46,11 +42,6 @@ export function AwardsShowcase({
     const r3 = base.filter((_, i) => i % 3 === 2);
     return [r1, r2, r3].map((row) => (row.length ? [...row, ...row, ...row] : []));
   }, [heroPosters]);
-
-  const visibleAwards = useMemo(
-    () => (activeCategory === "全部" ? AWARD_TEMPLATE : AWARD_TEMPLATE.filter((a) => a.category === activeCategory)),
-    [activeCategory]
-  );
 
   function scrollToNomination() {
     const el = document.getElementById("nomination-start");
@@ -179,20 +170,21 @@ export function AwardsShowcase({
             </p>
 
             <div className="mt-7 flex flex-wrap items-center gap-4">
-              {signedIn && activeEvent ? (
+              {activeEvent && (
                 <button
                   type="button"
                   onClick={scrollToNomination}
                   className="street-btn-acid street-clip inline-flex items-center gap-2 px-7 py-3.5 text-base font-black"
                 >
-                  立刻开始提名 ↓
+                  {signedIn ? "立刻开始提名 ↓" : "免登录直接开排 ↓"}
                 </button>
-              ) : (
+              )}
+              {!signedIn && (
                 <Link
                   href="/login?next=%2Fawards"
-                  className="street-btn-acid street-clip inline-flex items-center gap-2 px-7 py-3.5 text-base font-black"
+                  className="border-2 border-white bg-[#18181D] px-5 py-3.5 text-sm font-black text-white hover:border-[#D4FF00] hover:text-[#D4FF00]"
                 >
-                  登录并开始提名 →
+                  登录提交 / 同步进度 →
                 </Link>
               )}
 
@@ -220,66 +212,13 @@ export function AwardsShowcase({
         </div>
       </div>
 
-      {/* Direct Single-Event Body */}
+      {/* Direct Single-Event Body (Open for both guests and signed-in users!) */}
       <div id="nomination-start">
-        {signedIn && activeEvent ? (
-          <CeremonyWorkspace ceremonyId={activeEvent.id} embedded />
+        {activeEvent ? (
+          <CeremonyWorkspace ceremonyId={activeEvent.id} embedded signedIn={signedIn} />
         ) : (
-          <main className="mx-auto w-full max-w-6xl space-y-8 px-4 pb-24 pt-10 sm:px-6">
-            <div className="flex flex-wrap items-center justify-between gap-4 border-2 border-[#D4FF00] bg-[#18181D] p-5">
-              <div>
-                <p className="text-base font-black text-white">点击任意奖项卡片，登录后即可直接锁定你的 2026 年度席位</p>
-                <p className="mt-1 text-xs text-[#9CA3AF]">支持 2026 新番一键点选、2026 OP/ED 原地试听与生成个人年度海报。</p>
-              </div>
-              <Link href="/login?next=%2Fawards" className="street-btn-acid px-5 py-2.5 text-sm font-black">
-                登录 / 注册 →
-              </Link>
-            </div>
-
-            <div className="flex flex-wrap gap-2">
-              {["全部", ...CATEGORIES].map((cat) => (
-                <button
-                  key={cat}
-                  type="button"
-                  onClick={() => setActiveCategory(cat)}
-                  className={`border-2 px-3.5 py-1.5 text-xs font-extrabold transition-colors ${
-                    activeCategory === cat
-                      ? "border-[#D4FF00] bg-[#D4FF00] text-black"
-                      : "border-[#2A2A32] bg-[#18181D] text-[#9CA3AF] hover:border-white hover:text-white"
-                  }`}
-                >
-                  {cat}
-                </button>
-              ))}
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {visibleAwards.map((award, idx) => {
-                const theme = getCategoryTheme(award.category);
-                return (
-                  <Link
-                    key={award.id}
-                    href="/login?next=%2Fawards"
-                    className="street-card-invert street-clip relative block overflow-hidden p-5"
-                    style={{ borderLeftWidth: 5, borderLeftColor: theme.accent }}
-                  >
-                    <span
-                      aria-hidden="true"
-                      className="street-num street-ghost-num pointer-events-none absolute -right-1 -top-3 text-6xl font-black text-white/[0.06]"
-                    >
-                      {String(idx + 1).padStart(2, "0")}
-                    </span>
-                    <p className="street-num text-[11px] font-bold tracking-wider" style={{ color: theme.accent }}>
-                      {award.category} · {theme.en}
-                    </p>
-                    <h3 className="mt-2 text-lg font-black">{award.title}</h3>
-                    <p className="street-muted mt-1.5 text-sm leading-6 text-[#9CA3AF]">
-                      {getAwardNote(award.title)}
-                    </p>
-                  </Link>
-                );
-              })}
-            </div>
+          <main className="mx-auto w-full max-w-6xl px-4 py-16 text-center text-sm text-[#9CA3AF]">
+            暂无进行中的年度动画大赏活动。
           </main>
         )}
       </div>

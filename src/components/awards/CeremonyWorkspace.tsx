@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { AnimeCover } from "@/components/AnimeCover";
 import {
   ballotProgress,
@@ -21,17 +22,35 @@ import { copyTextWithFallback } from "@/lib/browser-copy";
 import { EditorialCandidatePicker, type MyRankedAnime, type Songs2026Payload } from "@/components/awards/EditorialCandidatePicker";
 import { AwardMembers } from "@/components/AwardMembers";
 
-type Detail = Awaited<ReturnType<typeof getCeremony>>;
+type Detail = Awaited<ReturnType<typeof getCeremony>> & {
+  isGuest?: boolean;
+  customAwardCounts?: Record<string, number>;
+};
 
 const emptyCandidate = (): Nominee => ({ title: "", workTitle: "", reason: "", mediaUrl: "" });
+const guestStorageKey = (ceremonyId: string) => `animatch:guest:awards:${ceremonyId}`;
+
+function isTouchOrIOS() {
+  if (typeof navigator === "undefined") return false;
+  return /iPad|iPhone|iPod|CriOS|FxiOS|Mobile/i.test(navigator.userAgent) || navigator.maxTouchPoints > 1;
+}
 
 function download(filename: string, content: string, type: string) {
-  const url = URL.createObjectURL(new Blob([content], { type }));
+  const blob = new Blob([content], { type });
+  const file = new File([blob], filename, { type });
+  if (isTouchOrIOS() && typeof navigator.share === "function" && navigator.canShare?.({ files: [file] })) {
+    void navigator.share({ files: [file], title: filename }).catch(() => {});
+    return;
+  }
+  const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = url;
   anchor.download = filename;
+  anchor.style.display = "none";
+  document.body.appendChild(anchor);
   anchor.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  document.body.removeChild(anchor);
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
 }
 
 function drawHazardStripe(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) {
@@ -394,13 +413,22 @@ async function exportNominationPoster(data: Detail, entries: NominationEntry[]) 
   ctx.font = "700 17px sans-serif";
   ctx.fillText(`ANIMATCH ${data.year} ANNUAL ANIME AWARDS · animatch.sparrowland.xyz/awards`, padX, H - 30);
 
-  const link = document.createElement("a");
-  link.download = `animatch-${data.year}-my-picks.png`;
-  link.href = canvas.toDataURL("image/png");
-  link.click();
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+  if (!blob) return null;
+  const filename = `animatch-${data.year}-my-picks.png`;
+  const url = URL.createObjectURL(blob);
+  return { blob, url, filename };
 }
 
-export function CeremonyWorkspace({ ceremonyId, embedded = false }: { ceremonyId: string; embedded?: boolean }) {
+export function CeremonyWorkspace({
+  ceremonyId,
+  embedded = false,
+  signedIn = true
+}: {
+  ceremonyId: string;
+  embedded?: boolean;
+  signedIn?: boolean;
+}) {
   const params = { id: ceremonyId };
   const api = `/api/ceremonies/${encodeURIComponent(params.id)}`;
   const [data, setData] = useState<Detail | null>(null);
@@ -409,6 +437,7 @@ export function CeremonyWorkspace({ ceremonyId, embedded = false }: { ceremonyId
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [exportingPoster, setExportingPoster] = useState(false);
+  const [posterPreview, setPosterPreview] = useState<{ url: string; blob: Blob; filename: string } | null>(null);
   const [uploadingCover, setUploadingCover] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -418,7 +447,11 @@ export function CeremonyWorkspace({ ceremonyId, embedded = false }: { ceremonyId
   const [shortlistDirty, setShortlistDirty] = useState(false);
   const [tab, setTab] = useState<"mine" | "published" | "organizer">("mine");
   const [expandedId, setExpandedId] = useState<string>("");
-  const [editingKey, setEditingKey] = useState<string | null>(null);
+  const [editingSlot, setEditingSlot] = useState<{ awardId: string; index: number } | null>(null);
+  const editingSlotRef = useRef<{ awardId: string; index: number } | null>(null);
+  editingSlotRef.current = editingSlot;
+  const editTitleInputRef = useRef<HTMLInputElement | null>(null);
+  const editWorkInputRef = useRef<HTMLInputElement | null>(null);
   const [organizerAwardId, setOrganizerAwardId] = useState<string>("");
   const [clock, setClock] = useState(Date.now());
   const [candidatePage, setCandidatePage] = useState(1);
@@ -447,13 +480,49 @@ export function CeremonyWorkspace({ ceremonyId, embedded = false }: { ceremonyId
     if (reset) {
       editVersion.current++;
       setAutoPaused(false);
-      setEntries(next.mine.draft);
-      setDirty(false);
+      let initialEntries = next.mine.draft;
+      let syncedGuest = false;
+      if (typeof window !== "undefined") {
+        try {
+          const rawGuest = window.localStorage.getItem(guestStorageKey(ceremonyId));
+          if (rawGuest) {
+            const guestEntries = JSON.parse(rawGuest) as NominationEntry[];
+            if (Array.isArray(guestEntries) && guestEntries.length > 0) {
+              if (next.isGuest || !signedIn) {
+                initialEntries = guestEntries;
+              } else {
+                // Merge guest draft into signed-in user's draft for awards not yet filled
+                const mergedMap = new Map<string, NominationEntry>(
+                  initialEntries.map((e) => [e.awardId, e])
+                );
+                for (const ge of guestEntries) {
+                  const cur = mergedMap.get(ge.awardId);
+                  const curFilled = cur && (cur.skipped || cur.candidates.some((c) => c.title.trim()));
+                  const guestFilled = ge.skipped || ge.candidates.some((c) => c.title.trim());
+                  if (!curFilled && guestFilled) {
+                    mergedMap.set(ge.awardId, ge);
+                    syncedGuest = true;
+                  }
+                }
+                initialEntries = [...mergedMap.values()];
+                window.localStorage.removeItem(guestStorageKey(ceremonyId));
+              }
+            }
+          }
+        } catch {
+          // ignore localStorage errors
+        }
+      }
+      setEntries(initialEntries);
+      setDirty(syncedGuest);
+      if (syncedGuest) {
+        setNotice("已自动同步你刚才未登录时排好的草稿！记得点「锁定并提交提名」完成正式提交。");
+      }
       setShortlist(next.organizer?.shortlist ?? {});
       setShortlistDirty(false);
     }
     return next;
-  }, [api]);
+  }, [api, ceremonyId, signedIn]);
 
   useEffect(() => {
     load(true).catch((e) => setError(e.message)).finally(() => setLoading(false));
@@ -477,12 +546,69 @@ export function CeremonyWorkspace({ ceremonyId, embedded = false }: { ceremonyId
   }, [dirty, shortlistDirty]);
 
   useEffect(() => {
-    if (!dirty || busy || autoSaving || autoPaused || !data?.canEdit || deleted) return;
+    if (!dirty || busy || autoSaving || autoPaused || !data?.canEdit || deleted || data.isGuest || !signedIn) return;
     const timer = setTimeout(() => {
       void saveRef.current?.("save", true);
     }, 1500);
     return () => clearTimeout(timer);
-  }, [entries, dirty, busy, autoSaving, autoPaused, data?.canEdit, deleted]);
+  }, [entries, dirty, busy, autoSaving, autoPaused, data?.canEdit, data?.isGuest, signedIn, deleted]);
+
+  useEffect(() => {
+    if (!editingSlot) return;
+    const t = window.setTimeout(() => {
+      if (editTitleInputRef.current && !editTitleInputRef.current.readOnly) {
+        editTitleInputRef.current.focus();
+      } else {
+        editWorkInputRef.current?.focus();
+      }
+    }, 40);
+    return () => window.clearTimeout(t);
+  }, [editingSlot]);
+
+  useEffect(() => {
+    return () => {
+      if (posterPreview?.url) URL.revokeObjectURL(posterPreview.url);
+    };
+  }, [posterPreview]);
+
+  async function triggerExportPoster() {
+    if (!data || exportingPoster) return;
+    setExportingPoster(true);
+    setError("");
+    try {
+      const result = await exportNominationPoster(data, entries);
+      if (!result) return;
+      if (posterPreview?.url) URL.revokeObjectURL(posterPreview.url);
+
+      const file = new File([result.blob], result.filename, { type: "image/png" });
+      if (isTouchOrIOS()) {
+        // On iOS/mobile: always show crisp preview modal (long-press save), and also offer Web Share if available
+        setPosterPreview(result);
+        if (typeof navigator.share === "function" && navigator.canShare?.({ files: [file] })) {
+          try {
+            await navigator.share({ files: [file], title: `${data.year} 年度动画大赏提名海报` });
+          } catch {
+            // User cancelled share sheet or not supported -> preview modal is already open for long-press save!
+          }
+        }
+      } else {
+        // Desktop: trigger direct file download + keep preview modal available if needed
+        const link = document.createElement("a");
+        link.download = result.filename;
+        link.href = result.url;
+        link.style.display = "none";
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        setTimeout(() => URL.revokeObjectURL(result.url), 5000);
+        setNotice("个人年度海报已生成并开始下载！");
+      }
+    } catch {
+      setError("海报生成失败，请重试");
+    } finally {
+      setExportingPoster(false);
+    }
+  }
 
   async function handleCreateCustomAward() {
     if (!data || creatingCustom) return;
@@ -527,7 +653,17 @@ export function CeremonyWorkspace({ ceremonyId, embedded = false }: { ceremonyId
 
   function updateEntry(entry: NominationEntry) {
     editVersion.current++;
-    setEntries((old) => [...old.filter((item) => item.awardId !== entry.awardId), entry]);
+    setEntries((old) => {
+      const next = [...old.filter((item) => item.awardId !== entry.awardId), entry];
+      if ((data?.isGuest || !signedIn) && typeof window !== "undefined") {
+        try {
+          window.localStorage.setItem(guestStorageKey(ceremonyId), JSON.stringify(next));
+        } catch {
+          // ignore
+        }
+      }
+      return next;
+    });
     setDirty(true);
     setNotice("");
   }
@@ -579,8 +715,10 @@ export function CeremonyWorkspace({ ceremonyId, embedded = false }: { ceremonyId
         method: "PUT",
         body: JSON.stringify({ action, revision: data.mine.revision, entries: cleaned })
       });
-      if (editVersion.current === version) {
+      if (editVersion.current === version && !editingSlotRef.current) {
         setEntries(cleaned);
+        setDirty(false);
+      } else if (editVersion.current === version) {
         setDirty(false);
       }
       setAutoPaused(false);
@@ -863,7 +1001,6 @@ export function CeremonyWorkspace({ ceremonyId, embedded = false }: { ceremonyId
                 const hasContent = Boolean(cand && cand.title.trim());
 
                 if (hasContent && cand) {
-                  const cardKey = `${award.id}:${slotIndex}`;
                   return (
                     <div
                       key={slotIndex}
@@ -872,15 +1009,11 @@ export function CeremonyWorkspace({ ceremonyId, embedded = false }: { ceremonyId
                       <div
                         role="button"
                         tabIndex={0}
-                        onClick={() => {
-                          setExpandedId(award.id);
-                          setEditingKey(cardKey);
-                        }}
+                        onClick={() => setEditingSlot({ awardId: award.id, index: slotIndex })}
                         onKeyDown={(e) => {
                           if (e.key === "Enter" || e.key === " ") {
                             e.preventDefault();
-                            setExpandedId(award.id);
-                            setEditingKey(cardKey);
+                            setEditingSlot({ awardId: award.id, index: slotIndex });
                           }
                         }}
                         className="h-full w-full cursor-pointer"
@@ -1048,155 +1181,17 @@ export function CeremonyWorkspace({ ceremonyId, embedded = false }: { ceremonyId
                     if (next.length > 3) return;
                     updateEntry({ ...entry, skipped: false, candidates: next });
                     if (candidate.title.endsWith(" · ")) {
-                      setEditingKey(`${award.id}:${next.length - 1}`);
+                      const targetIdx = emptyIdx >= 0 ? emptyIdx : next.length - 1;
+                      setEditingSlot({ awardId: award.id, index: targetIdx });
                     }
                   }}
                   onManualAdd={() => {
                     if (!canEdit || busy || entry.candidates.length >= 3) return;
                     const nextList = [...entry.candidates, emptyCandidate()];
                     updateEntry({ ...entry, skipped: false, candidates: nextList });
-                    setEditingKey(`${award.id}:${nextList.length - 1}`);
+                    setEditingSlot({ awardId: award.id, index: nextList.length - 1 });
                   }}
                 />
-
-                {/* Inline Editor for a specific slot when requested or manual add */}
-                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#2A2A32] pt-4">
-                  <button
-                    type="button"
-                    disabled={!canEdit || busy || entry.candidates.length >= 3}
-                    onClick={() => {
-                      const nextList = [...entry.candidates, emptyCandidate()];
-                      updateEntry({ ...entry, skipped: false, candidates: nextList });
-                      setEditingKey(`${award.id}:${nextList.length - 1}`);
-                    }}
-                    className="border-2 border-[#2A2A32] bg-[#0E0E11] px-3.5 py-2 text-xs font-bold text-white hover:border-[#D4FF00] disabled:opacity-40"
-                  >
-                    + 手动填写候选（单集 / 场面 / 无条目）
-                  </button>
-                  <span className="text-xs text-[#9CA3AF]">点击上方任意已填海报卡可补充推荐理由或片段链接</span>
-                </div>
-
-                {editingKey && editingKey.startsWith(`${award.id}:`) && (() => {
-                  const slotIdx = Number(editingKey.split(":")[1]);
-                  const cand = entry.candidates[slotIdx];
-                  if (!cand) return null;
-                  return (
-                    <div className="space-y-3 border-2 border-[#D4FF00] bg-[#0E0E11] p-4">
-                      <div className="flex items-center justify-between">
-                        <span className="street-num text-xs font-black text-[#D4FF00]">
-                          EDIT SLOT 0{slotIdx + 1} · 补充详情
-                        </span>
-                        <button type="button" onClick={() => setEditingKey(null)} className="text-xs font-bold text-white hover:text-[#D4FF00]">
-                          完成 ✕
-                        </button>
-                      </div>
-                      <div className="grid gap-3 sm:grid-cols-2">
-                        <input
-                          maxLength={150}
-                          readOnly={!!cand.reference}
-                          disabled={!canEdit || busy}
-                          className="min-h-10 w-full rounded-sm border-2 border-[#2A2A32] bg-[#18181D] px-3 py-2 text-sm text-white focus:border-[#D4FF00]"
-                          placeholder="候选名称（作品、角色、单集或曲名）"
-                          value={cand.title}
-                          onChange={(e) =>
-                            updateEntry({
-                              ...entry,
-                              candidates: entry.candidates.map((c, i) => (i === slotIdx ? { ...c, title: e.target.value } : c))
-                            })
-                          }
-                        />
-                        <input
-                          maxLength={150}
-                          disabled={!canEdit || busy}
-                          className="min-h-10 w-full rounded-sm border-2 border-[#2A2A32] bg-[#18181D] px-3 py-2 text-sm text-white focus:border-[#D4FF00]"
-                          placeholder="所属作品（选填）"
-                          value={cand.workTitle}
-                          onChange={(e) =>
-                            updateEntry({
-                              ...entry,
-                              candidates: entry.candidates.map((c, i) => (i === slotIdx ? { ...c, workTitle: e.target.value } : c))
-                            })
-                          }
-                        />
-                      </div>
-                      <textarea
-                        rows={2}
-                        maxLength={1000}
-                        disabled={!canEdit || busy}
-                        className="w-full rounded-sm border-2 border-[#2A2A32] bg-[#18181D] px-3 py-2 text-sm text-white focus:border-[#D4FF00]"
-                        placeholder="推荐理由（选填）"
-                        value={cand.reason}
-                        onChange={(e) =>
-                          updateEntry({
-                            ...entry,
-                            candidates: entry.candidates.map((c, i) => (i === slotIdx ? { ...c, reason: e.target.value } : c))
-                          })
-                        }
-                      />
-                      <input
-                        type="url"
-                        maxLength={1000}
-                        disabled={!canEdit || busy}
-                        className="min-h-10 w-full rounded-sm border-2 border-[#2A2A32] bg-[#18181D] px-3 py-2 text-sm text-white focus:border-[#D4FF00]"
-                        placeholder="片段 / OP / ED 链接 https://…（选填）"
-                        value={cand.mediaUrl}
-                        onChange={(e) =>
-                          updateEntry({
-                            ...entry,
-                            candidates: entry.candidates.map((c, i) => (i === slotIdx ? { ...c, mediaUrl: e.target.value } : c))
-                          })
-                        }
-                      />
-                      <div className="flex flex-wrap items-center gap-2 border-t border-[#2A2A32] pt-3">
-                        <label className="inline-flex cursor-pointer items-center gap-1.5 border-2 border-[#D4FF00] bg-[#18181D] px-3 py-1.5 text-xs font-extrabold text-[#D4FF00] hover:bg-[#D4FF00] hover:text-black">
-                          <span>{uploadingCover ? "上传中…" : "上传自定义封面图"}</span>
-                          <input
-                            type="file"
-                            accept="image/png,image/jpeg,image/webp,image/gif"
-                            className="hidden"
-                            disabled={!canEdit || busy || uploadingCover}
-                            onChange={(e) => {
-                              const file = e.target.files?.[0];
-                              e.target.value = "";
-                              if (file) void handleUploadCustomCover(file, entry, slotIdx);
-                            }}
-                          />
-                        </label>
-                        <input
-                          type="url"
-                          maxLength={1000}
-                          disabled={!canEdit || busy}
-                          className="min-h-9 min-w-[180px] flex-1 rounded-sm border-2 border-[#2A2A32] bg-[#18181D] px-2.5 py-1 text-xs text-white focus:border-[#D4FF00]"
-                          placeholder="或粘贴封面图片链接 https://…（提交后群友可见）"
-                          value={cand.coverUrl ?? ""}
-                          onChange={(e) =>
-                            updateEntry({
-                              ...entry,
-                              candidates: entry.candidates.map((c, i) =>
-                                i === slotIdx ? { ...c, coverUrl: e.target.value.trim() || undefined } : c
-                              )
-                            })
-                          }
-                        />
-                        {cand.coverUrl && (
-                          <button
-                            type="button"
-                            disabled={!canEdit || busy}
-                            onClick={() =>
-                              updateEntry({
-                                ...entry,
-                                candidates: entry.candidates.map((c, i) => (i === slotIdx ? { ...c, coverUrl: undefined } : c))
-                              })
-                            }
-                            className="border border-[#2A2A32] px-2.5 py-1 text-xs text-[#9CA3AF] hover:border-[#FF2A54] hover:text-[#FF2A54]"
-                          >
-                            清除图片
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })()}
               </>
             )}
 
@@ -1353,11 +1348,7 @@ export function CeremonyWorkspace({ ceremonyId, embedded = false }: { ceremonyId
                 <button
                   type="button"
                   disabled={exportingPoster}
-                  onClick={async () => {
-                    setExportingPoster(true);
-                    try { await exportNominationPoster(data, entries); }
-                    finally { setExportingPoster(false); }
-                  }}
+                  onClick={() => void triggerExportPoster()}
                   className="border-2 border-white bg-[#0E0E11] px-4 py-2 text-xs font-extrabold text-white hover:bg-white hover:text-black disabled:opacity-40"
                 >
                   {exportingPoster ? "生成海报中…" : "生成我的年度提名海报"}
@@ -1402,24 +1393,29 @@ export function CeremonyWorkspace({ ceremonyId, embedded = false }: { ceremonyId
                   <button
                     type="button"
                     disabled={exportingPoster}
-                    onClick={async () => {
-                      setExportingPoster(true);
-                      try { await exportNominationPoster(data, entries); }
-                      finally { setExportingPoster(false); }
-                    }}
+                    onClick={() => void triggerExportPoster()}
                     className="border-2 border-white bg-[#18181D] px-3.5 py-2 text-xs font-extrabold text-white hover:bg-white hover:text-black disabled:opacity-40 sm:px-4 sm:py-2.5"
                   >
                     {exportingPoster ? "生成海报中…" : "生成年度海报"}
                   </button>
                 )}
-                <button
-                  type="button"
-                  disabled={busy || autoSaving || !canEdit}
-                  onClick={() => void save("submit")}
-                  className="street-btn-acid street-clip-sm px-5 py-2 text-xs font-black disabled:opacity-40 sm:px-6 sm:py-2.5 sm:text-sm"
-                >
-                  {busy ? "提交中…" : data.mine.submittedAt ? "更新已提交提名" : "锁定并提交提名"}
-                </button>
+                {data.isGuest || !signedIn ? (
+                  <Link
+                    href={`/login?next=${encodeURIComponent(embedded ? "/awards" : `/ceremonies/${data.id}`)}`}
+                    className="street-btn-acid street-clip-sm px-5 py-2 text-xs font-black sm:px-6 sm:py-2.5 sm:text-sm"
+                  >
+                    登录并提交提名 →
+                  </Link>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={busy || autoSaving || !canEdit}
+                    onClick={() => void save("submit")}
+                    className="street-btn-acid street-clip-sm px-5 py-2 text-xs font-black disabled:opacity-40 sm:px-6 sm:py-2.5 sm:text-sm"
+                  >
+                    {busy ? "提交中…" : data.mine.submittedAt ? "更新已提交提名" : "锁定并提交提名"}
+                  </button>
+                )}
               </div>
             </div>
 
@@ -1510,13 +1506,22 @@ export function CeremonyWorkspace({ ceremonyId, embedded = false }: { ceremonyId
                     </div>
                   </div>
                   {canEdit && (
-                    <button
-                      type="button"
-                      onClick={() => setShowCustomForm((v) => !v)}
-                      className="street-btn-acid street-clip-sm px-4 py-2 text-xs font-black"
-                    >
-                      {showCustomForm ? "收起创建表单" : "+ 自创一个年度奖项"}
-                    </button>
+                    data.isGuest || !signedIn ? (
+                      <Link
+                        href={`/login?next=${encodeURIComponent(embedded ? "/awards" : `/ceremonies/${data.id}`)}`}
+                        className="street-btn-acid street-clip-sm px-4 py-2 text-xs font-black"
+                      >
+                        登录后可自创新奖项 →
+                      </Link>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setShowCustomForm((v) => !v)}
+                        className="street-btn-acid street-clip-sm px-4 py-2 text-xs font-black"
+                      >
+                        {showCustomForm ? "收起创建表单" : "+ 自创一个年度奖项"}
+                      </button>
+                    )
                   )}
                 </div>
 
@@ -1915,6 +1920,221 @@ export function CeremonyWorkspace({ ceremonyId, embedded = false }: { ceremonyId
           </section>
         )}
       </main>
+
+      {/* ===== PORTAL MODAL 1: EDIT SLOT DETAILS (Never jumps away or loses focus!) ===== */}
+      {editingSlot && typeof document !== "undefined" && (() => {
+        const award = data.awards.find((a) => a.id === editingSlot.awardId);
+        const entry = entries.find((e) => e.awardId === editingSlot.awardId);
+        const cand = entry?.candidates[editingSlot.index];
+        if (!award || !entry || !cand) return null;
+        const slotIdx = editingSlot.index;
+        return createPortal(
+          <div
+            className="fixed inset-0 z-[100] flex items-end justify-center bg-black/75 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+            onClick={() => setEditingSlot(null)}
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              className="max-h-[90dvh] w-full max-w-lg overflow-y-auto border-2 border-[#D4FF00] bg-[#0E0E11] p-5 shadow-[0_-6px_30px_rgba(0,0,0,0.8)] sm:shadow-[6px_6px_0_#D4FF00]"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between border-b border-[#2A2A32] pb-3">
+                <div>
+                  <span className="street-num text-xs font-black text-[#D4FF00]">
+                    EDIT SLOT 0{slotIdx + 1} · {award.title}
+                  </span>
+                  <p className="mt-0.5 text-[11px] text-[#9CA3AF]">修改名称、所属作品、推荐理由或上传封面</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setEditingSlot(null)}
+                  className="border border-[#2A2A32] bg-[#18181D] px-3 py-1 text-xs font-bold text-white hover:border-[#D4FF00]"
+                >
+                  完成 ✕
+                </button>
+              </div>
+
+              <div className="mt-4 space-y-3">
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <input
+                    ref={editTitleInputRef}
+                    maxLength={150}
+                    readOnly={!!cand.reference}
+                    disabled={!canEdit || busy}
+                    className="min-h-10 w-full rounded-sm border-2 border-[#2A2A32] bg-[#18181D] px-3 py-2 text-sm text-white focus:border-[#D4FF00]"
+                    placeholder="候选名称（作品、角色、单集或曲名）"
+                    value={cand.title}
+                    onChange={(e) =>
+                      updateEntry({
+                        ...entry,
+                        candidates: entry.candidates.map((c, i) => (i === slotIdx ? { ...c, title: e.target.value } : c))
+                      })
+                    }
+                  />
+                  <input
+                    ref={editWorkInputRef}
+                    maxLength={150}
+                    disabled={!canEdit || busy}
+                    className="min-h-10 w-full rounded-sm border-2 border-[#2A2A32] bg-[#18181D] px-3 py-2 text-sm text-white focus:border-[#D4FF00]"
+                    placeholder="所属作品（选填）"
+                    value={cand.workTitle}
+                    onChange={(e) =>
+                      updateEntry({
+                        ...entry,
+                        candidates: entry.candidates.map((c, i) => (i === slotIdx ? { ...c, workTitle: e.target.value } : c))
+                      })
+                    }
+                  />
+                </div>
+                <textarea
+                  rows={3}
+                  maxLength={1000}
+                  disabled={!canEdit || busy}
+                  className="w-full rounded-sm border-2 border-[#2A2A32] bg-[#18181D] px-3 py-2 text-sm text-white focus:border-[#D4FF00]"
+                  placeholder="推荐理由（选填）"
+                  value={cand.reason}
+                  onChange={(e) =>
+                    updateEntry({
+                      ...entry,
+                      candidates: entry.candidates.map((c, i) => (i === slotIdx ? { ...c, reason: e.target.value } : c))
+                    })
+                  }
+                />
+                <input
+                  type="url"
+                  maxLength={1000}
+                  disabled={!canEdit || busy}
+                  className="min-h-10 w-full rounded-sm border-2 border-[#2A2A32] bg-[#18181D] px-3 py-2 text-sm text-white focus:border-[#D4FF00]"
+                  placeholder="片段 / OP / ED 链接 https://…（选填）"
+                  value={cand.mediaUrl}
+                  onChange={(e) =>
+                    updateEntry({
+                      ...entry,
+                      candidates: entry.candidates.map((c, i) => (i === slotIdx ? { ...c, mediaUrl: e.target.value } : c))
+                    })
+                  }
+                />
+
+                {!(data.isGuest || !signedIn) && (
+                  <div className="flex flex-wrap items-center gap-2 border-t border-[#2A2A32] pt-3">
+                    <label className="inline-flex cursor-pointer items-center gap-1.5 border-2 border-[#D4FF00] bg-[#18181D] px-3 py-1.5 text-xs font-extrabold text-[#D4FF00] hover:bg-[#D4FF00] hover:text-black">
+                      <span>{uploadingCover ? "上传中…" : "上传自定义封面图"}</span>
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp,image/gif"
+                        className="hidden"
+                        disabled={!canEdit || busy || uploadingCover}
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          e.target.value = "";
+                          if (file) void handleUploadCustomCover(file, entry, slotIdx);
+                        }}
+                      />
+                    </label>
+                    <input
+                      type="url"
+                      maxLength={1000}
+                      disabled={!canEdit || busy}
+                      className="min-h-9 min-w-[160px] flex-1 rounded-sm border-2 border-[#2A2A32] bg-[#18181D] px-2.5 py-1 text-xs text-white focus:border-[#D4FF00]"
+                      placeholder="或粘贴图片链接 https://…"
+                      value={cand.coverUrl ?? ""}
+                      onChange={(e) =>
+                        updateEntry({
+                          ...entry,
+                          candidates: entry.candidates.map((c, i) =>
+                            i === slotIdx ? { ...c, coverUrl: e.target.value.trim() || undefined } : c
+                          )
+                        })
+                      }
+                    />
+                  </div>
+                )}
+
+                <div className="flex items-center justify-between border-t border-[#2A2A32] pt-3">
+                  <button
+                    type="button"
+                    disabled={!canEdit}
+                    onClick={() => {
+                      updateEntry({
+                        ...entry,
+                        candidates: entry.candidates.filter((_, i) => i !== slotIdx)
+                      });
+                      setEditingSlot(null);
+                    }}
+                    className="border border-[#FF2A54] px-3 py-1.5 text-xs font-bold text-[#FF2A54] hover:bg-[#FF2A54] hover:text-white"
+                  >
+                    移除此席位
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditingSlot(null)}
+                    className="street-btn-acid px-5 py-2 text-xs font-black"
+                  >
+                    确定保存
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>,
+          document.body
+        );
+      })()}
+
+      {/* ===== PORTAL MODAL 2: POSTER PREVIEW (iOS / Mobile Long-Press Save + Share) ===== */}
+      {posterPreview && typeof document !== "undefined" && createPortal(
+        <div
+          className="fixed inset-0 z-[110] flex flex-col items-center justify-center bg-black/85 p-4 backdrop-blur-sm"
+          onClick={() => setPosterPreview(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            className="flex max-h-[92dvh] w-full max-w-xl flex-col overflow-hidden border-2 border-[#D4FF00] bg-[#0E0E11]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-[#2A2A32] px-4 py-3">
+              <div>
+                <p className="text-sm font-black text-[#D4FF00]">个人年度提名海报已生成</p>
+                <p className="text-xs text-[#9CA3AF]">iPhone / iPad 请直接长按下方图片「存储到照片」</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPosterPreview(null)}
+                className="border border-[#2A2A32] bg-[#18181D] px-3 py-1.5 text-xs font-bold text-white"
+              >
+                关闭 ✕
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto p-3 text-center">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={posterPreview.url} alt="个人年度提名海报" className="mx-auto max-w-full rounded-sm" />
+            </div>
+            <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[#2A2A32] px-4 py-3">
+              {typeof navigator !== "undefined" && typeof navigator.share === "function" && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const file = new File([posterPreview.blob], posterPreview.filename, { type: "image/png" });
+                    void navigator.share({ files: [file], title: posterPreview.filename }).catch(() => {});
+                  }}
+                  className="street-btn-acid px-4 py-2 text-xs font-black"
+                >
+                  系统分享 / 存相册
+                </button>
+              )}
+              <a
+                href={posterPreview.url}
+                download={posterPreview.filename}
+                className="border-2 border-white bg-[#18181D] px-4 py-2 text-xs font-extrabold text-white"
+              >
+                下载 PNG 文件
+              </a>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
     </div>
   );
 }

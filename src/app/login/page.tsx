@@ -139,7 +139,10 @@ function LoginContent() {
             </AppButton>
           </form>
 
-          <div className="mt-5 flex items-center justify-between border-t border-white/[0.08] pt-4 text-xs text-zinc-400">
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.08] pt-4 text-xs text-zinc-400">
+            <Link href="/awards" className="text-[#D4FF00] hover:underline">
+              免登录排年度大赏 →
+            </Link>
             <Link href="/pools?view=public" className="hover:text-white">
               免登录试玩对决 →
             </Link>

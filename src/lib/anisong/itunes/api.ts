@@ -52,8 +52,12 @@ async function requestItunes(path: "search" | "lookup", params: Record<string, s
   pending.set(key, operation);
   try { return await operation; } finally { pending.delete(key); }
 }
+export type ItunesSongWithPreview = ItunesSong & { previewUrl: string | null };
 export async function searchItunes(query: string, country: string): Promise<ItunesSong[]> {
   return (await requestItunes("search", { term: query, media: "music", entity: "song", limit: "20" }, itunesCountry(country))).map(({ previewUrl: _preview, ...item }) => item);
+}
+export async function searchItunesWithPreview(query: string, country: string): Promise<ItunesSongWithPreview[]> {
+  return requestItunes("search", { term: query, media: "music", entity: "song", limit: "20" }, itunesCountry(country));
 }
 export async function lookupItunes(id: string, country: string) {
   const items = await requestItunes("lookup", { id: itunesId(id), entity: "song" }, itunesCountry(country));
