@@ -49,9 +49,9 @@ export function AwardsShowcase({
 
   return (
     <div className="street-bg min-h-screen overflow-x-clip text-white">
-      {/* Topbar — Pure Single-Event 2026 Awards Header */}
-      <header className="sticky top-0 z-40 border-b-2 border-[#2A2A32] bg-[#0E0E11]/95">
-        <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
+      {/* Topbar — Non-sticky so CeremonyWorkspace progress bar owns sticky top-0 without occlusion */}
+      <header className="border-b-2 border-[#2A2A32] bg-[#0E0E11]">
+        <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="flex items-center gap-4">
             <Link href="/awards" className="flex items-center gap-2.5">
               <span className="street-skew inline-flex h-8 w-8 items-center justify-center bg-[#D4FF00] text-sm font-black text-black">
@@ -89,7 +89,7 @@ export function AwardsShowcase({
             {signedIn ? (
               <span className="font-mono text-xs font-bold text-[#9CA3AF]">@{username}</span>
             ) : (
-              <Link href="/login?next=%2Fawards" className="street-btn-acid px-4 py-1.5 text-xs font-black">
+              <Link href="/login?next=%2Fawards" className="street-btn-acid whitespace-nowrap px-3.5 py-1.5 text-xs font-black">
                 登录参与提名
               </Link>
             )}

@@ -206,22 +206,38 @@ async function exportNominationPoster(data: Detail, entries: NominationEntry[]) 
     ctx.lineWidth = 2.5;
     ctx.strokeRect(x, y, cardW, cardH);
 
-    // Draw cover (direct for mzstatic, proxy fallback for others)
+    // Draw cover (direct for mzstatic, proxy with retry + direct fallback for others)
     if (item.candidate.coverUrl) {
       const rawUrl = item.candidate.coverUrl;
-      const loadSrc = rawUrl.startsWith("/")
-        ? rawUrl
-        : /^https:\/\/is\d+-ssl\.mzstatic\.com\//i.test(rawUrl)
-          ? rawUrl
-          : `/api/image-proxy?url=${encodeURIComponent(rawUrl)}`;
-      try {
-        const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const isDirect = rawUrl.startsWith("/") || /^https:\/\/is\d+-ssl\.mzstatic\.com\//i.test(rawUrl);
+      const proxySrc = isDirect ? rawUrl : `/api/image-proxy?url=${encodeURIComponent(rawUrl)}`;
+      const loadImg = (src: string) =>
+        new Promise<HTMLImageElement>((resolve, reject) => {
           const el = new Image();
           el.crossOrigin = "anonymous";
           el.onload = () => resolve(el);
           el.onerror = reject;
-          el.src = loadSrc;
+          el.src = src;
         });
+
+      let img: HTMLImageElement | null = null;
+      try {
+        img = await loadImg(proxySrc);
+      } catch {
+        if (!isDirect) {
+          await new Promise((r) => setTimeout(r, 220));
+          try {
+            img = await loadImg(proxySrc);
+          } catch {
+            try {
+              img = await loadImg(rawUrl);
+            } catch {
+              img = null;
+            }
+          }
+        }
+      }
+      if (img) {
         ctx.save();
         ctx.beginPath();
         ctx.rect(x, y, cardW, imgH);
@@ -241,8 +257,6 @@ async function exportNominationPoster(data: Detail, entries: NominationEntry[]) 
           ctx.drawImage(img, x + (cardW - dw) / 2, dy, dw, dh);
         }
         ctx.restore();
-      } catch {
-        // fallback solid block
       }
     }
 
@@ -536,14 +550,14 @@ export function CeremonyWorkspace({
   }, []);
 
   useEffect(() => {
-    if (!dirty && !shortlistDirty) return;
+    if ((!dirty && !shortlistDirty) || data?.isGuest || !signedIn) return;
     const leave = (e: BeforeUnloadEvent) => {
       e.preventDefault();
       e.returnValue = "";
     };
     window.addEventListener("beforeunload", leave);
     return () => window.removeEventListener("beforeunload", leave);
-  }, [dirty, shortlistDirty]);
+  }, [dirty, shortlistDirty, data?.isGuest, signedIn]);
 
   useEffect(() => {
     if (!dirty || busy || autoSaving || autoPaused || !data?.canEdit || deleted || data.isGuest || !signedIn) return;
@@ -988,7 +1002,17 @@ export function CeremonyWorkspace({
                 : "border-2 border-white bg-[#0E0E11] text-white hover:bg-[#D4FF00] hover:border-[#D4FF00] hover:text-black"
             }`}
           >
-            {isExpanded ? "收起面板 ▲" : "展开选番 ▼"}
+            {isExpanded
+              ? "收起面板 ▲"
+              : award.category === "延伸推荐"
+                ? "展开推荐 ▼"
+                : award.category === "角色"
+                  ? "展开选角 ▼"
+                  : award.category === "音乐" && !award.title.includes("配乐")
+                    ? "展开选曲 ▼"
+                    : award.category === "制作"
+                      ? "展开人员 ▼"
+                      : "展开选番 ▼"}
           </button>
         </div>
 
@@ -1027,15 +1051,12 @@ export function CeremonyWorkspace({
                             className="h-full w-full rounded-none border-0 transition-transform duration-200 group-hover:scale-105"
                           />
                         ) : (
-                          <div className="flex h-full w-full flex-col justify-between bg-[#161722] p-3">
-                            <span className="street-num text-[11px] font-bold text-[#9CA3AF]">
-                              {theme.en}
+                          <div className="flex h-full w-full flex-col items-center justify-center bg-[#161722] p-3 text-center">
+                            <span className="street-num text-3xl font-black text-white/15 sm:text-4xl">
+                              0{slotIndex + 1}
                             </span>
-                            <p className="line-clamp-4 text-sm font-black text-white sm:text-base">
-                              {cand.title}
-                            </p>
-                            <span className="truncate text-[11px] text-[#9CA3AF]">
-                              {cand.workTitle || "手填候选"}
+                            <span className="street-num mt-1 text-[10px] font-bold tracking-wider text-[#6B7280]">
+                              {theme.en}
                             </span>
                           </div>
                         )}
@@ -1053,11 +1074,14 @@ export function CeremonyWorkspace({
                       </div>
 
                       {/* Top-left skewed acid corner badge */}
-                      <div className="street-skew pointer-events-none absolute left-1.5 top-1.5 z-20 bg-[#D4FF00] px-1.5 py-0.5 text-[9px] font-black text-black sm:px-2 sm:text-[10px]">
-                        <span className="street-unskew street-num">0{slotIndex + 1} / PICK</span>
+                      <div className="street-skew pointer-events-none absolute left-1 top-1 z-20 bg-[#D4FF00] px-1.5 py-0.5 text-[9px] font-black text-black sm:left-1.5 sm:top-1.5 sm:px-2 sm:text-[10px]">
+                        <span className="street-unskew street-num">
+                          <span className="sm:hidden">0{slotIndex + 1}</span>
+                          <span className="hidden sm:inline">0{slotIndex + 1} / PICK</span>
+                        </span>
                       </div>
 
-                      {/* Top-right reorder + remove controls */}
+                      {/* Top-right reorder (desktop hover) + remove controls */}
                       {canEdit && (
                         <div className="absolute right-1 top-1 z-30 flex items-center gap-1 opacity-95 transition-opacity sm:right-1.5 sm:top-1.5 sm:opacity-0 sm:group-hover:opacity-100">
                           {slotIndex > 0 && (
@@ -1071,7 +1095,7 @@ export function CeremonyWorkspace({
                                 [next[slotIndex - 1], next[slotIndex]] = [next[slotIndex], next[slotIndex - 1]];
                                 updateEntry({ ...entry, candidates: next });
                               }}
-                              className="flex h-6 w-6 items-center justify-center bg-black/85 text-xs font-black text-white hover:bg-[#D4FF00] hover:text-black sm:h-7 sm:w-7"
+                              className="hidden h-7 w-7 items-center justify-center bg-black/85 text-xs font-black text-white hover:bg-[#D4FF00] hover:text-black sm:flex"
                             >
                               ←
                             </button>
@@ -1087,7 +1111,7 @@ export function CeremonyWorkspace({
                                 [next[slotIndex], next[slotIndex + 1]] = [next[slotIndex + 1], next[slotIndex]];
                                 updateEntry({ ...entry, candidates: next });
                               }}
-                              className="flex h-6 w-6 items-center justify-center bg-black/85 text-xs font-black text-white hover:bg-[#D4FF00] hover:text-black sm:h-7 sm:w-7"
+                              className="hidden h-7 w-7 items-center justify-center bg-black/85 text-xs font-black text-white hover:bg-[#D4FF00] hover:text-black sm:flex"
                             >
                               →
                             </button>
@@ -1944,7 +1968,11 @@ export function CeremonyWorkspace({
                   <span className="street-num text-xs font-black text-[#D4FF00]">
                     EDIT SLOT 0{slotIdx + 1} · {award.title}
                   </span>
-                  <p className="mt-0.5 text-[11px] text-[#9CA3AF]">修改名称、所属作品、推荐理由或上传封面</p>
+                  <p className="mt-0.5 text-[11px] text-[#9CA3AF]">
+                    {data.isGuest || !signedIn
+                      ? "修改名称、所属作品或推荐理由（登录后支持上传自定义封面）"
+                      : "修改名称、所属作品、推荐理由或上传封面"}
+                  </p>
                 </div>
                 <button
                   type="button"
@@ -2051,21 +2079,53 @@ export function CeremonyWorkspace({
                   </div>
                 )}
 
-                <div className="flex items-center justify-between border-t border-[#2A2A32] pt-3">
-                  <button
-                    type="button"
-                    disabled={!canEdit}
-                    onClick={() => {
-                      updateEntry({
-                        ...entry,
-                        candidates: entry.candidates.filter((_, i) => i !== slotIdx)
-                      });
-                      setEditingSlot(null);
-                    }}
-                    className="border border-[#FF2A54] px-3 py-1.5 text-xs font-bold text-[#FF2A54] hover:bg-[#FF2A54] hover:text-white"
-                  >
-                    移除此席位
-                  </button>
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#2A2A32] pt-3">
+                  <div className="flex items-center gap-1.5">
+                    {slotIdx > 0 && (
+                      <button
+                        type="button"
+                        disabled={!canEdit}
+                        onClick={() => {
+                          const next = [...entry.candidates];
+                          [next[slotIdx - 1], next[slotIdx]] = [next[slotIdx], next[slotIdx - 1]];
+                          updateEntry({ ...entry, candidates: next });
+                          setEditingSlot({ awardId: award.id, index: slotIdx - 1 });
+                        }}
+                        className="border border-[#2A2A32] bg-[#18181D] px-2.5 py-1.5 text-xs font-bold text-white hover:border-[#D4FF00]"
+                      >
+                        ← 前移
+                      </button>
+                    )}
+                    {slotIdx < entry.candidates.length - 1 && (
+                      <button
+                        type="button"
+                        disabled={!canEdit}
+                        onClick={() => {
+                          const next = [...entry.candidates];
+                          [next[slotIdx], next[slotIdx + 1]] = [next[slotIdx + 1], next[slotIdx]];
+                          updateEntry({ ...entry, candidates: next });
+                          setEditingSlot({ awardId: award.id, index: slotIdx + 1 });
+                        }}
+                        className="border border-[#2A2A32] bg-[#18181D] px-2.5 py-1.5 text-xs font-bold text-white hover:border-[#D4FF00]"
+                      >
+                        后移 →
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      disabled={!canEdit}
+                      onClick={() => {
+                        updateEntry({
+                          ...entry,
+                          candidates: entry.candidates.filter((_, i) => i !== slotIdx)
+                        });
+                        setEditingSlot(null);
+                      }}
+                      className="border border-[#FF2A54] px-2.5 py-1.5 text-xs font-bold text-[#FF2A54] hover:bg-[#FF2A54] hover:text-white"
+                    >
+                      移除
+                    </button>
+                  </div>
                   <button
                     type="button"
                     onClick={() => setEditingSlot(null)}
