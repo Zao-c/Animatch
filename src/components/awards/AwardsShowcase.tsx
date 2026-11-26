@@ -198,10 +198,10 @@ export function AwardsShowcase({
         </div>
       </section>
 
-      {/* Full-Width Industrial Ticker */}
+      {/* Full-Width Industrial Ticker (Static) */}
       <div className="overflow-hidden border-b-2 border-[#000000] bg-[#D4FF00] py-2 text-black">
-        <div className="street-ticker street-num flex w-max gap-8 text-sm font-black tracking-widest">
-          {Array.from({ length: 8 }).map((_, i) => (
+        <div className="street-num flex w-max gap-8 whitespace-nowrap px-4 text-sm font-black tracking-widest">
+          {Array.from({ length: 6 }).map((_, i) => (
             <span key={i}>
               {"///"} {year} ANIME AWARDS {"///"} NOW VOTING {"///"} 2026 NEW ANIME &amp; OP/ED {"///"} ANIMATCH SPECIAL
             </span>
