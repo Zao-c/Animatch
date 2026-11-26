@@ -2,7 +2,7 @@
 /* eslint-disable @next/next/no-img-element */
 
 import Link from "next/link";
-import { useMemo } from "react";
+import { useMemo, type CSSProperties } from "react";
 import { CEREMONY_STATUS } from "@/lib/award-nominations";
 import { CeremonyWorkspace } from "@/components/awards/CeremonyWorkspace";
 
@@ -103,39 +103,40 @@ export function AwardsShowcase({
         </div>
       </header>
 
-      {/* Hero: Pure 2026 Bangumi Anime Tilted Poster Wall (Dual-track seamless marquee) */}
       <section className="relative overflow-hidden border-b-2 border-[#2A2A32] bg-[#0E0E11]">
         {posterRowHalves[0].length > 0 && (
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -inset-x-28 -inset-y-20 flex select-none flex-col justify-center gap-3 opacity-65"
+            className="pointer-events-none absolute -inset-x-28 -inset-y-20 flex select-none flex-col justify-center gap-3"
             style={{ transform: "rotate(-6deg)" }}
           >
-            {posterRowHalves.map((half, rIdx) => (
-              <div
-                key={rIdx}
-                className={`flex w-max shrink-0 ${rIdx % 2 === 0 ? "street-marquee-left" : "street-marquee-right"}`}
-              >
-                {[0, 1].map((dup) => (
-                  <div key={dup} className="flex shrink-0 gap-3 pr-3">
-                    {half.map((poster, pIdx) => (
-                      <div
-                        key={`${dup}-${poster.id}-${pIdx}`}
-                        className="h-36 w-24 shrink-0 overflow-hidden bg-[#18181D] sm:h-44 sm:w-28"
-                      >
-                        <img
-                          src={poster.coverUrl}
-                          alt=""
-                          loading="eager"
-                          decoding="sync"
-                          draggable={false}
-                          referrerPolicy="no-referrer"
-                          className="h-full w-full object-cover"
-                        />
-                      </div>
-                    ))}
-                  </div>
-                ))}
+            {posterRowHalves.map((posters, rowIndex) => (
+              <div key={rowIndex} className="shrink-0 overflow-hidden">
+                <div
+                  className={`street-poster-track flex w-max ${rowIndex % 2 === 0 ? "street-marquee-left" : "street-marquee-right"}`}
+                  style={{ "--street-poster-count": posters.length } as CSSProperties}
+                >
+                  {[0, 1, 2, 3, 4, 5].map((copy) => (
+                    <div key={copy} className="street-poster-repeat flex shrink-0">
+                      {posters.map((poster, index) => (
+                        <div
+                          key={`${poster.id}-${index}`}
+                          className="street-poster-card h-36 shrink-0 overflow-hidden bg-[#18181D] sm:h-44"
+                        >
+                          <img
+                            src={poster.coverUrl}
+                            alt=""
+                            loading="eager"
+                            decoding="async"
+                            draggable={false}
+                            referrerPolicy="no-referrer"
+                            className="h-full w-full object-cover"
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  ))}
+                </div>
               </div>
             ))}
           </div>
@@ -145,7 +146,7 @@ export function AwardsShowcase({
           aria-hidden="true"
           className="pointer-events-none absolute inset-0"
           style={{
-            background: "linear-gradient(90deg, rgba(14,14,17,0.95) 0%, rgba(14,14,17,0.85) 46%, rgba(14,14,17,0.50) 100%)"
+            background: "linear-gradient(90deg, rgba(14,14,17,0.9675) 0%, rgba(14,14,17,0.9025) 46%, rgba(14,14,17,0.675) 100%)"
           }}
         />
         <div

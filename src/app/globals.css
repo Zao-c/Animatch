@@ -446,6 +446,56 @@ textarea:focus {
   will-change: transform;
   backface-visibility: hidden;
 }
+
+.street-poster-track {
+  --street-poster-width: 6rem;
+  --street-poster-gap: 0.75rem;
+}
+.street-poster-repeat {
+  gap: var(--street-poster-gap);
+  padding-inline-end: var(--street-poster-gap);
+}
+.street-poster-card {
+  width: var(--street-poster-width);
+}
+.street-poster-repeat:nth-child(n + 3) {
+  display: none;
+}
+
+@keyframes street-poster-slide {
+  from { left: 0; }
+  to { left: calc(-1 * var(--street-poster-count) * (var(--street-poster-width) + var(--street-poster-gap))); }
+}
+
+@media (min-width: 40rem) {
+  .street-poster-track {
+    --street-poster-width: 7rem;
+    position: relative;
+    /* Keep the rotated wall paint clipped to each row without promoting the moving strip. */
+    animation: street-poster-slide 52s linear infinite;
+    will-change: auto;
+    backface-visibility: visible;
+  }
+  .street-poster-track.street-marquee-right {
+    animation-duration: 58s;
+    animation-direction: reverse;
+  }
+  .street-poster-repeat:nth-child(3) {
+    display: flex;
+  }
+}
+
+/* Keep enough repeats to cover the widest point of each tilted row after one full period. */
+@media (min-width: 200rem) {
+  .street-poster-repeat:nth-child(4) { display: flex; }
+}
+@media (min-width: 300rem) {
+  .street-poster-repeat:nth-child(5) { display: flex; }
+}
+@media (min-width: 400rem) {
+  .street-poster-repeat:nth-child(6) { display: flex; }
+}
+
 .street-ticker {
   animation: street-marquee 26s linear infinite;
   will-change: transform;
