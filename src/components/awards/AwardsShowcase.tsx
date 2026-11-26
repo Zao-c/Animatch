@@ -35,17 +35,11 @@ export function AwardsShowcase({
 }) {
   const year = activeEvent?.year ?? 2026;
 
-  const posterRows = useMemo(() => {
-    const base = heroPosters.length ? heroPosters : [];
-    const r1 = base.filter((_, i) => i % 3 === 0);
-    const r2 = base.filter((_, i) => i % 3 === 1);
-    const r3 = base.filter((_, i) => i % 3 === 2);
-    return [r1, r2, r3].map((row) => {
-      if (!row.length) return [];
-      // Repeat enough times to cover ultrawide screens, then double ONCE so translate3d(-50%, 0, 0) loops seamlessly.
-      const half = row.length >= 12 ? row : [...row, ...row];
-      return [...half, ...half];
-    });
+  const gridPosters = useMemo(() => {
+    if (!heroPosters.length) return [];
+    const out = [...heroPosters];
+    while (out.length < 24) out.push(...heroPosters);
+    return out.slice(0, 24);
   }, [heroPosters]);
 
   function scrollToNomination() {
@@ -103,32 +97,30 @@ export function AwardsShowcase({
         </div>
       </header>
 
-      {/* Hero: Pure 2026 Bangumi Anime Tilted Poster Wall */}
-      <section className="relative overflow-hidden border-b-2 border-[#2A2A32] bg-[#0E0E11]" style={{ contain: "layout paint" }}>
-        {posterRows[0].length > 0 && (
+      {/* Hero: Pure 2026 Bangumi Anime Tilted Poster Wall (Static GPU-safe mosaic) */}
+      <section className="relative overflow-hidden border-b-2 border-[#2A2A32] bg-[#0E0E11]">
+        {gridPosters.length > 0 && (
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -inset-x-40 -inset-y-24 flex flex-col justify-center gap-3 opacity-65"
-            style={{ transform: "rotate(-6deg) translateZ(0)" }}
+            className="pointer-events-none absolute inset-0 flex items-center justify-center opacity-65"
           >
-            {posterRows.map((row, rIdx) => (
-              <div
-                key={rIdx}
-                className={`flex w-max gap-3 ${rIdx % 2 === 0 ? "street-marquee-left" : "street-marquee-right"}`}
-              >
-                {row.map((poster, pIdx) => (
+            <div
+              className="grid w-[125%] min-w-[960px] shrink-0 grid-cols-6 gap-3 sm:grid-cols-8"
+              style={{ transform: "rotate(-6deg)" }}
+            >
+              {gridPosters.map((poster, pIdx) => (
+                <div key={`${poster.id}-${pIdx}`} className="aspect-[2/3] w-full overflow-hidden bg-[#18181D]">
                   <img
-                    key={`${poster.id}-${pIdx}`}
                     src={poster.coverUrl}
                     alt=""
                     loading="eager"
                     decoding="async"
                     referrerPolicy="no-referrer"
-                    className="h-44 w-32 shrink-0 object-cover sm:h-52 sm:w-36"
+                    className="h-full w-full object-cover"
                   />
-                ))}
-              </div>
-            ))}
+                </div>
+              ))}
+            </div>
           </div>
         )}
 
