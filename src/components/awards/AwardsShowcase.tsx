@@ -2,9 +2,10 @@
 /* eslint-disable @next/next/no-img-element */
 
 import Link from "next/link";
-import { useMemo, type CSSProperties } from "react";
+import { useMemo } from "react";
 import { CEREMONY_STATUS } from "@/lib/award-nominations";
 import { CeremonyWorkspace } from "@/components/awards/CeremonyWorkspace";
+import { DesktopPosterWall } from "@/components/awards/DesktopPosterWall";
 
 type ActiveEvent = {
   id: string;
@@ -114,7 +115,6 @@ export function AwardsShowcase({
               <div key={rowIndex} className="shrink-0 overflow-hidden">
                 <div
                   className={`street-poster-track flex w-max ${rowIndex % 2 === 0 ? "street-marquee-left" : "street-marquee-right"}`}
-                  style={{ "--street-poster-count": posters.length } as CSSProperties}
                 >
                   {[0, 1, 2, 3, 4, 5].map((copy) => (
                     <div key={copy} className="street-poster-repeat flex shrink-0">
@@ -141,6 +141,7 @@ export function AwardsShowcase({
             ))}
           </div>
         )}
+        {posterRowHalves[0].length > 0 && <DesktopPosterWall rows={posterRowHalves} />}
 
         <div
           aria-hidden="true"

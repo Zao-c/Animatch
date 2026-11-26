@@ -462,23 +462,13 @@ textarea:focus {
   display: none;
 }
 
-@keyframes street-poster-slide {
-  from { left: 0; }
-  to { left: calc(-1 * var(--street-poster-count) * (var(--street-poster-width) + var(--street-poster-gap))); }
-}
-
-@media (min-width: 40rem) {
+@media (min-width: 640px) {
   .street-poster-track {
     --street-poster-width: 7rem;
-    position: relative;
-    /* Keep the rotated wall paint clipped to each row without promoting the moving strip. */
-    animation: street-poster-slide 52s linear infinite;
+    /* The DOM wall is a static fallback behind the desktop canvas. */
+    animation: none;
     will-change: auto;
     backface-visibility: visible;
-  }
-  .street-poster-track.street-marquee-right {
-    animation-duration: 58s;
-    animation-direction: reverse;
   }
   .street-poster-repeat:nth-child(3) {
     display: flex;
