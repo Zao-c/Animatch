@@ -429,21 +429,27 @@ textarea:focus {
 }
 
 @keyframes street-marquee {
-  0% { transform: translateX(0%); }
-  100% { transform: translateX(-50%); }
+  0% { transform: translate3d(0%, 0, 0); }
+  100% { transform: translate3d(-50%, 0, 0); }
 }
 @keyframes street-marquee-rev {
-  0% { transform: translateX(-50%); }
-  100% { transform: translateX(0%); }
+  0% { transform: translate3d(-50%, 0, 0); }
+  100% { transform: translate3d(0%, 0, 0); }
 }
 .street-marquee-left {
-  animation: street-marquee 34s linear infinite;
+  animation: street-marquee 52s linear infinite;
+  will-change: transform;
+  backface-visibility: hidden;
 }
 .street-marquee-right {
-  animation: street-marquee-rev 38s linear infinite;
+  animation: street-marquee-rev 58s linear infinite;
+  will-change: transform;
+  backface-visibility: hidden;
 }
 .street-ticker {
-  animation: street-marquee 22s linear infinite;
+  animation: street-marquee 26s linear infinite;
+  will-change: transform;
+  backface-visibility: hidden;
 }
 
 @keyframes street-winner-pop {

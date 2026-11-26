@@ -40,7 +40,12 @@ export function AwardsShowcase({
     const r1 = base.filter((_, i) => i % 3 === 0);
     const r2 = base.filter((_, i) => i % 3 === 1);
     const r3 = base.filter((_, i) => i % 3 === 2);
-    return [r1, r2, r3].map((row) => (row.length ? [...row, ...row, ...row] : []));
+    return [r1, r2, r3].map((row) => {
+      if (!row.length) return [];
+      // Repeat enough times to cover ultrawide screens, then double ONCE so translate3d(-50%, 0, 0) loops seamlessly.
+      const half = row.length >= 12 ? row : [...row, ...row];
+      return [...half, ...half];
+    });
   }, [heroPosters]);
 
   function scrollToNomination() {
@@ -99,12 +104,12 @@ export function AwardsShowcase({
       </header>
 
       {/* Hero: Pure 2026 Bangumi Anime Tilted Poster Wall */}
-      <section className="relative overflow-hidden border-b-2 border-[#2A2A32] bg-[#0E0E11]">
+      <section className="relative overflow-hidden border-b-2 border-[#2A2A32] bg-[#0E0E11]" style={{ contain: "layout paint" }}>
         {posterRows[0].length > 0 && (
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -inset-x-24 -inset-y-16 flex flex-col justify-center gap-3 opacity-70"
-            style={{ transform: "rotate(-8deg)" }}
+            className="pointer-events-none absolute -inset-x-40 -inset-y-24 flex flex-col justify-center gap-3 opacity-65"
+            style={{ transform: "rotate(-6deg) translateZ(0)" }}
           >
             {posterRows.map((row, rIdx) => (
               <div
