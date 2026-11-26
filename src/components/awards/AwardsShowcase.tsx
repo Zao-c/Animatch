@@ -35,11 +35,17 @@ export function AwardsShowcase({
 }) {
   const year = activeEvent?.year ?? 2026;
 
-  const gridPosters = useMemo(() => {
-    if (!heroPosters.length) return [];
-    const out = [...heroPosters];
-    while (out.length < 24) out.push(...heroPosters);
-    return out.slice(0, 24);
+  const posterRowHalves = useMemo(() => {
+    if (!heroPosters.length) return [[], [], []];
+    const r1 = heroPosters.filter((_, i) => i % 3 === 0);
+    const r2 = heroPosters.filter((_, i) => i % 3 === 1);
+    const r3 = heroPosters.filter((_, i) => i % 3 === 2);
+    return [r1, r2, r3].map((row) => {
+      const base = row.length ? row : heroPosters;
+      const out = [...base];
+      while (out.length < 14) out.push(...base);
+      return out.slice(0, 14);
+    });
   }, [heroPosters]);
 
   function scrollToNomination() {
@@ -97,30 +103,41 @@ export function AwardsShowcase({
         </div>
       </header>
 
-      {/* Hero: Pure 2026 Bangumi Anime Tilted Poster Wall (Static GPU-safe mosaic) */}
+      {/* Hero: Pure 2026 Bangumi Anime Tilted Poster Wall (Dual-track seamless marquee) */}
       <section className="relative overflow-hidden border-b-2 border-[#2A2A32] bg-[#0E0E11]">
-        {gridPosters.length > 0 && (
+        {posterRowHalves[0].length > 0 && (
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 flex items-center justify-center opacity-65"
+            className="pointer-events-none absolute -inset-x-28 -inset-y-20 flex select-none flex-col justify-center gap-3 opacity-65"
+            style={{ transform: "rotate(-6deg)" }}
           >
-            <div
-              className="grid w-[125%] min-w-[960px] shrink-0 grid-cols-6 gap-3 sm:grid-cols-8"
-              style={{ transform: "rotate(-6deg)" }}
-            >
-              {gridPosters.map((poster, pIdx) => (
-                <div key={`${poster.id}-${pIdx}`} className="aspect-[2/3] w-full overflow-hidden bg-[#18181D]">
-                  <img
-                    src={poster.coverUrl}
-                    alt=""
-                    loading="eager"
-                    decoding="async"
-                    referrerPolicy="no-referrer"
-                    className="h-full w-full object-cover"
-                  />
-                </div>
-              ))}
-            </div>
+            {posterRowHalves.map((half, rIdx) => (
+              <div
+                key={rIdx}
+                className={`flex w-max shrink-0 ${rIdx % 2 === 0 ? "street-marquee-left" : "street-marquee-right"}`}
+              >
+                {[0, 1].map((dup) => (
+                  <div key={dup} className="flex shrink-0 gap-3 pr-3">
+                    {half.map((poster, pIdx) => (
+                      <div
+                        key={`${dup}-${poster.id}-${pIdx}`}
+                        className="h-36 w-24 shrink-0 overflow-hidden bg-[#18181D] sm:h-44 sm:w-28"
+                      >
+                        <img
+                          src={poster.coverUrl}
+                          alt=""
+                          loading="eager"
+                          decoding="sync"
+                          draggable={false}
+                          referrerPolicy="no-referrer"
+                          className="h-full w-full object-cover"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                ))}
+              </div>
+            ))}
           </div>
         )}
 
@@ -198,13 +215,17 @@ export function AwardsShowcase({
         </div>
       </section>
 
-      {/* Full-Width Industrial Ticker (Static) */}
+      {/* Full-Width Industrial Ticker (Exact dual-track seamless loop) */}
       <div className="overflow-hidden border-b-2 border-[#000000] bg-[#D4FF00] py-2 text-black">
-        <div className="street-num flex w-max gap-8 whitespace-nowrap px-4 text-sm font-black tracking-widest">
-          {Array.from({ length: 6 }).map((_, i) => (
-            <span key={i}>
-              {"///"} {year} ANIME AWARDS {"///"} NOW VOTING {"///"} 2026 NEW ANIME &amp; OP/ED {"///"} ANIMATCH SPECIAL
-            </span>
+        <div className="street-ticker street-num flex w-max shrink-0 whitespace-nowrap text-sm font-black tracking-widest">
+          {[0, 1].map((dup) => (
+            <div key={dup} className="flex shrink-0 gap-8 pr-8">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <span key={i}>
+                  {"///"} {year} ANIME AWARDS {"///"} NOW VOTING {"///"} 2026 NEW ANIME &amp; OP/ED {"///"} ANIMATCH SPECIAL
+                </span>
+              ))}
+            </div>
           ))}
         </div>
       </div>
