@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { AnimeCover } from "@/components/AnimeCover";
 import {
@@ -29,6 +29,49 @@ type Detail = Awaited<ReturnType<typeof getCeremony>> & {
 
 const emptyCandidate = (): Nominee => ({ title: "", workTitle: "", reason: "", mediaUrl: "" });
 const guestStorageKey = (ceremonyId: string) => `animatch:guest:awards:${ceremonyId}`;
+
+function isEmptyCandidate(candidate: Nominee) {
+  return !candidate.reference &&
+    ![candidate.title, candidate.workTitle, candidate.reason, candidate.mediaUrl, candidate.coverUrl].some((value) => value?.trim());
+}
+
+function WorkspaceDialog({ label, className, onDismiss, children }: {
+  label: string;
+  className: string;
+  onDismiss: () => void;
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const dialog = ref.current;
+    if (!dialog) return;
+    const previousOverflow = document.body.style.overflow;
+    const previousFocus = document.activeElement;
+    dialog.showModal();
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      dialog.close();
+      if (previousFocus instanceof HTMLElement && previousFocus.isConnected) {
+        previousFocus.focus({ preventScroll: true });
+      }
+    };
+  }, []);
+
+  return createPortal(
+    <dialog
+      ref={ref}
+      aria-label={label}
+      className={`fixed inset-0 m-0 h-full max-h-none w-full max-w-none text-white open:flex ${className}`}
+      onCancel={(event) => { event.preventDefault(); onDismiss(); }}
+      onClick={(event) => { if (event.target === event.currentTarget) onDismiss(); }}
+    >
+      {children}
+    </dialog>,
+    document.body
+  );
+}
 
 function isTouchOrIOS() {
   if (typeof navigator === "undefined") return false;
@@ -466,6 +509,7 @@ export function CeremonyWorkspace({
   editingSlotRef.current = editingSlot;
   const editTitleInputRef = useRef<HTMLInputElement | null>(null);
   const editWorkInputRef = useRef<HTMLInputElement | null>(null);
+  const progressBarRef = useRef<HTMLDivElement>(null);
   const [organizerAwardId, setOrganizerAwardId] = useState<string>("");
   const [clock, setClock] = useState(Date.now());
   const [candidatePage, setCandidatePage] = useState(1);
@@ -654,10 +698,7 @@ export function CeremonyWorkspace({
           ? `「${res.award.title}」已存在，已直接加入你的提名册！`
           : `已创建自创奖项「${res.award.title}」，现在就可以锁定候选并导出到海报！`
       );
-      setTimeout(() => {
-        const el = document.getElementById(`award-band-${res.award.id}`);
-        if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
-      }, 80);
+      scrollToSection(`award-band-${res.award.id}`);
     } catch (e) {
       setError(e instanceof Error ? e.message : "创建自定义奖项失败");
     } finally {
@@ -862,10 +903,22 @@ export function CeremonyWorkspace({
     setMenuOpen(false);
   }
 
+  function scrollToSection(id: string) {
+    requestAnimationFrame(() => {
+      const section = document.getElementById(id);
+      if (!section) return;
+      const headerHeight = progressBarRef.current?.getBoundingClientRect().height ?? 0;
+      const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      window.scrollTo({
+        top: window.scrollY + section.getBoundingClientRect().top - headerHeight - 12,
+        behavior: reduceMotion ? "instant" : "smooth"
+      });
+    });
+  }
+
   function jumpToAward(awardId: string, open = true) {
     if (open) setExpandedId(awardId);
-    const el = document.getElementById(`award-band-${awardId}`);
-    if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+    scrollToSection(`award-band-${awardId}`);
   }
 
   const categories = useMemo(
@@ -944,6 +997,7 @@ export function CeremonyWorkspace({
 
   function renderAwardBand(award: Detail["awards"][number], globalIndex: number) {
     const entry = entries.find((e) => e.awardId === award.id) ?? { awardId: award.id, skipped: false, candidates: [] };
+    const emptyIndex = entry.candidates.findIndex(isEmptyCandidate);
     const validCandidates = entry.candidates.filter((c) => c.title.trim());
     const validCount = validCandidates.length;
     const isExpanded = expandedId === award.id;
@@ -957,7 +1011,7 @@ export function CeremonyWorkspace({
       <article
         key={award.id}
         id={`award-band-${award.id}`}
-        className="min-w-0 scroll-mt-36 overflow-hidden rounded-sm border-2 bg-[#18181D] transition-colors"
+        className="min-w-0 overflow-hidden rounded-sm border-2 bg-[#18181D] transition-colors"
         style={{
           borderColor: isExpanded ? "#D4FF00" : validCount > 0 ? "#FFFFFF" : "#2A2A32",
           borderLeftWidth: 5,
@@ -995,6 +1049,7 @@ export function CeremonyWorkspace({
 
           <button
             type="button"
+            aria-expanded={isExpanded}
             onClick={() => setExpandedId(isExpanded ? "" : award.id)}
             className={`street-clip-sm shrink-0 px-4 py-2 text-xs font-extrabold transition-colors ${
               isExpanded
@@ -1142,14 +1197,17 @@ export function CeremonyWorkspace({
                     key={slotIndex}
                     type="button"
                     disabled={!canEdit}
-                    onClick={() => setExpandedId(award.id)}
+                    onClick={() => {
+                      if (cand && !isEmptyCandidate(cand)) setEditingSlot({ awardId: award.id, index: slotIndex });
+                      else setExpandedId(award.id);
+                    }}
                     className="group flex aspect-[2/3] flex-col items-center justify-center gap-1.5 rounded-sm border-2 border-dashed border-[#2A2A32] bg-[#0E0E11]/70 p-2 text-center transition-colors hover:border-[#D4FF00] hover:bg-[#161722] disabled:opacity-40"
                   >
                     <span className="street-num text-2xl font-black text-[#2A2A32] transition-colors group-hover:text-[#D4FF00]">
                       +
                     </span>
                     <span className="text-[11px] font-bold text-[#6B7280] group-hover:text-white">
-                      空缺席位
+                      {cand && !isEmptyCandidate(cand) ? "继续编辑草稿" : "空缺席位"}
                     </span>
                     <span className="street-num text-[10px] text-[#4B5563]">
                       SLOT 0{slotIndex + 1}
@@ -1190,27 +1248,27 @@ export function CeremonyWorkspace({
                   disabled={
                     !canEdit ||
                     busy ||
-                    (entry.candidates.length >= 3 &&
-                      !entry.candidates.some((c) => ![c.title, c.workTitle, c.reason, c.mediaUrl].some((v) => v.trim())))
+                    (entry.candidates.length >= 3 && emptyIndex < 0)
                   }
                   onChoose={(candidate) => {
                     if (entry.candidates.some((c) => nomineeKey(c) === nomineeKey(candidate))) return;
-                    const emptyIdx = entry.candidates.findIndex(
-                      (c) => ![c.title, c.workTitle, c.reason, c.mediaUrl].some((v) => v.trim())
-                    );
                     const next =
-                      emptyIdx >= 0
-                        ? entry.candidates.map((c, i) => (i === emptyIdx ? candidate : c))
+                      emptyIndex >= 0
+                        ? entry.candidates.map((c, i) => (i === emptyIndex ? candidate : c))
                         : [...entry.candidates, candidate];
                     if (next.length > 3) return;
                     updateEntry({ ...entry, skipped: false, candidates: next });
                     if (candidate.title.endsWith(" · ")) {
-                      const targetIdx = emptyIdx >= 0 ? emptyIdx : next.length - 1;
+                      const targetIdx = emptyIndex >= 0 ? emptyIndex : next.length - 1;
                       setEditingSlot({ awardId: award.id, index: targetIdx });
                     }
                   }}
                   onManualAdd={() => {
-                    if (!canEdit || busy || entry.candidates.length >= 3) return;
+                    if (!canEdit || busy || (entry.candidates.length >= 3 && emptyIndex < 0)) return;
+                    if (emptyIndex >= 0) {
+                      setEditingSlot({ awardId: award.id, index: emptyIndex });
+                      return;
+                    }
                     const nextList = [...entry.candidates, emptyCandidate()];
                     updateEntry({ ...entry, skipped: false, candidates: nextList });
                     setEditingSlot({ awardId: award.id, index: nextList.length - 1 });
@@ -1387,7 +1445,7 @@ export function CeremonyWorkspace({
 
       {/* Sticky Game Charge Progress Bar + Category Jump */}
       {tab === "mine" && (
-        <div className="sticky top-0 z-30 mt-4 border-y-2 border-[#2A2A32] bg-[#0E0E11]/95">
+        <div ref={progressBarRef} className="sticky top-0 z-30 mt-4 border-y-2 border-[#2A2A32] bg-[#0E0E11]/95">
           <div className="mx-auto w-full max-w-6xl px-4 py-3 sm:px-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-4">
@@ -1462,10 +1520,7 @@ export function CeremonyWorkspace({
               })}
               <button
                 type="button"
-                onClick={() => {
-                  const el = document.getElementById("custom-awards-hub");
-                  if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
-                }}
+                onClick={() => scrollToSection("custom-awards-hub")}
                 className="shrink-0 border border-[#F472B6]/60 bg-[#18181D] px-3 py-1 text-xs font-extrabold text-[#F472B6] transition-colors hover:bg-[#F472B6] hover:text-black"
                 style={{ borderLeftWidth: 3, borderLeftColor: "#F472B6" }}
               >
@@ -1516,7 +1571,7 @@ export function CeremonyWorkspace({
 
               {/* Custom Awards Hub (Self-create + Reuse Community Custom Awards) */}
               <div className="street-hazard h-3 w-full" aria-hidden="true" />
-              <section id="custom-awards-hub" className="scroll-mt-36 space-y-5">
+              <section id="custom-awards-hub" className="space-y-5">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-center gap-3">
                     <span className="street-skew bg-[#F472B6] px-3 py-1 text-xs font-black text-black">
@@ -1714,10 +1769,7 @@ export function CeremonyWorkspace({
                 })}
                 <button
                   type="button"
-                  onClick={() => {
-                    const el = document.getElementById("custom-awards-hub");
-                    if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
-                  }}
+                  onClick={() => scrollToSection("custom-awards-hub")}
                   className="mt-2 flex w-full items-center justify-between border-t border-[#2A2A32] px-2.5 pt-2.5 text-left text-xs font-extrabold text-[#F472B6] hover:text-white"
                 >
                   <span>+ 玩家自创奖项池</span>
@@ -1952,16 +2004,14 @@ export function CeremonyWorkspace({
         const cand = entry?.candidates[editingSlot.index];
         if (!award || !entry || !cand) return null;
         const slotIdx = editingSlot.index;
-        return createPortal(
-          <div
-            className="fixed inset-0 z-[100] flex items-end justify-center bg-black/75 p-0 backdrop-blur-sm sm:items-center sm:p-4"
-            onClick={() => setEditingSlot(null)}
+        return (
+          <WorkspaceDialog
+            label={`编辑 ${award.title} 的第 ${slotIdx + 1} 个席位`}
+            className="items-end justify-center bg-black/75 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+            onDismiss={() => setEditingSlot(null)}
           >
             <div
-              role="dialog"
-              aria-modal="true"
               className="max-h-[90dvh] w-full max-w-lg overflow-y-auto border-2 border-[#D4FF00] bg-[#0E0E11] p-5 shadow-[0_-6px_30px_rgba(0,0,0,0.8)] sm:shadow-[6px_6px_0_#D4FF00]"
-              onClick={(e) => e.stopPropagation()}
             >
               <div className="flex items-center justify-between border-b border-[#2A2A32] pb-3">
                 <div>
@@ -2136,22 +2186,19 @@ export function CeremonyWorkspace({
                 </div>
               </div>
             </div>
-          </div>,
-          document.body
+          </WorkspaceDialog>
         );
       })()}
 
       {/* ===== PORTAL MODAL 2: POSTER PREVIEW (iOS / Mobile Long-Press Save + Share) ===== */}
-      {posterPreview && typeof document !== "undefined" && createPortal(
-        <div
-          className="fixed inset-0 z-[110] flex flex-col items-center justify-center bg-black/85 p-4 backdrop-blur-sm"
-          onClick={() => setPosterPreview(null)}
+      {posterPreview && typeof document !== "undefined" && (
+        <WorkspaceDialog
+          label="个人年度提名海报"
+          className="flex-col items-center justify-center bg-black/85 p-4 backdrop-blur-sm"
+          onDismiss={() => setPosterPreview(null)}
         >
           <div
-            role="dialog"
-            aria-modal="true"
             className="flex max-h-[92dvh] w-full max-w-xl flex-col overflow-hidden border-2 border-[#D4FF00] bg-[#0E0E11]"
-            onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b border-[#2A2A32] px-4 py-3">
               <div>
@@ -2192,8 +2239,7 @@ export function CeremonyWorkspace({
               </a>
             </div>
           </div>
-        </div>,
-        document.body
+        </WorkspaceDialog>
       )}
     </div>
   );
