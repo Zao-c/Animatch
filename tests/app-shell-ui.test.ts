@@ -8,6 +8,6 @@ describe("AppShell navigation", () => {
     expect(source).toContain('{ href: "/pools?view=public", label: "番组大厅" }');
     expect(source).toContain("MAIN_NAV_ITEMS.map((item)");
     expect(source).toContain("<MobileNav items={MAIN_NAV_ITEMS} />");
-    expect(source.indexOf("番组大厅")).toBeLessThan(source.indexOf("创建番组"));
+    expect(source.indexOf("番组大厅")).toBeLessThan(source.indexOf("我的番组"));
   });
 });

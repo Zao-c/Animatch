@@ -84,8 +84,8 @@ describe("TierExportCanvas", () => {
     expect(html).toContain(">B<");
     expect(html).toContain(">C<");
     expect(html).toContain(">D<");
-    expect(html).toContain("/api/cover-thumbnail?variant=tier&amp;src=%2Fuploads%2Fcustom-items%2Fexport-test.png");
-    expect(html).not.toContain("tiermaker-export-image-contain");
+    expect(html).toContain("/uploads/custom-items/export-test.png");
+    expect(html).toContain("tiermaker-export-image-contain");
     expect(html).toContain('referrerPolicy="no-referrer"');
     expect(html).toContain("tiermaker-export-fallback");
   });

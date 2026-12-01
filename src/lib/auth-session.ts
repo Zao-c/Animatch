@@ -58,14 +58,22 @@ export async function loginWithFriendCode(input: {
       if (changed.count !== 1) throw new AppError("恢复码已使用，请重新获取", 409);
       return prisma.user.findUniqueOrThrow({ where: { id: existing.id }, select: friendAuthUserSelect });
     }
-    const legacySharedOk = !existing.passwordHash && typeof input.password === "string" && safeEqual(input.password, FRIEND_SHARED_PASSWORD);
+    const sharedOk = typeof input.password === "string" && safeEqual(input.password, FRIEND_SHARED_PASSWORD);
     const personalOk = existing.passwordHash ? await verifyPassword(input.password, existing.passwordHash) : false;
-    if (!legacySharedOk && !personalOk) throw new AppError("用户名或密码不正确", 401);
+    if (!sharedOk && !personalOk) throw new AppError("用户名或密码不正确", 401);
     const user = await prisma.user.findFirst({ where: { id: existing.id, authVersion: existing.authVersion, deletedAt: null }, select: friendAuthUserSelect });
     if (!user) throw new AppError("密码刚刚发生变化，请重新登录", 409);
     return user;
   }
-  const passwordHash = await hashPassword(passwordInput(input.password));
+  // A brand-new account must prove it belongs to the group before it is created.
+  const sharedPassword = typeof input.password === "string" && safeEqual(input.password, FRIEND_SHARED_PASSWORD);
+  if (!sharedPassword) {
+    assertFriendInviteCode(input.inviteCode);
+  }
+
+  // The shared password is not a personal credential: register such accounts
+  // without a password hash so they keep using the community fallback.
+  const passwordHash = sharedPassword ? null : await hashPassword(passwordInput(input.password));
   return prisma.user.create({ data: { username, name: username, passwordHash, authVersion: 1 }, select: friendAuthUserSelect });
 }
 
@@ -199,6 +207,13 @@ export function verifySession(value: string | undefined): FriendSessionPayload |
     return payload;
   } catch {
     return null;
+  }
+}
+
+function assertFriendInviteCode(value: unknown): void {
+  const expected = getFriendInviteCode();
+  if (typeof value !== "string" || value.trim() === "" || !safeEqual(value.trim(), expected)) {
+    throw new AppError("邀请码不正确", 401, "INVITE_CODE_INVALID");
   }
 }
 

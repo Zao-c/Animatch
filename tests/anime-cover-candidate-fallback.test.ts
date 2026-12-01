@@ -19,6 +19,9 @@ describe("cover delivery candidates", () => {
     expect(html).toContain('data-cover-primary-src="/uploads/a.webp"');
     expect(html).toContain('data-export-fallback-srcs=');
     expect(html).toContain("/uploads/b.webp");
-    expect(html).not.toMatch(/<img[^>]*\ssrc=/);
+    // The export pipeline still needs the resolved source; requests stay lazy
+    // so a card that never enters the viewport does not fetch anything.
+    expect(html).toContain('data-export-src="/uploads/a.webp"');
+    expect(html).toContain('loading="lazy"');
   });
 });

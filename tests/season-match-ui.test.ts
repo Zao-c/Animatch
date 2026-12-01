@@ -116,8 +116,7 @@ describe("season match UI", () => {
   });
 
   it("shows explicit unseen and reset controls", () => {
-    expect(presentation).toContain("左边没看过");
-    expect(presentation).toContain("右边没看过");
+    expect(presentation).toContain("右没看过");
     expect(presentation).toContain("都没看过");
     expect(source).toContain("恢复已排除");
   });

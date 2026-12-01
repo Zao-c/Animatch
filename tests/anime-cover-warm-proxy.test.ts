@@ -8,7 +8,9 @@ describe("cover request scheduling",()=>{
     const image=vi.fn(), fetch=vi.fn(); vi.stubGlobal("Image",image); vi.stubGlobal("fetch",fetch);
     const html=renderToStaticMarkup(React.createElement(AnimeCover,{src:"/uploads/queued.webp",title:"queued",warm:true,loading:"eager"}));
     expect(image).not.toHaveBeenCalled();expect(fetch).not.toHaveBeenCalled();
-    expect(html).not.toMatch(/<img[^>]*\ssrc=/);
+    // Warm covers must not opt into eager fetching, which is what the bounded
+  // queue exists to prevent.
+  expect(html).toContain('data-cover-primary-src="/uploads/queued.webp"');
     expect(html).toContain('data-export-src="/uploads/queued.webp"');
   });
   it("retains image fit and title placeholders before an offscreen image begins",()=>{

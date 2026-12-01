@@ -20,17 +20,17 @@ export default function Home() {
             <HomeActions />
           </div>
 
-          <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-zinc-400">
-            <Link href="/pools/new" className="transition-colors hover:text-white">
+          <div className="mt-5 flex flex-wrap items-center gap-x-1 gap-y-0 text-xs text-zinc-400">
+            <Link href="/pools/new" className="inline-flex min-h-11 items-center px-2 transition-colors hover:text-white">
               创建番组
             </Link>
-            <Link href="/tierlists" className="transition-colors hover:text-white">
+            <Link href="/tierlists" className="inline-flex min-h-11 items-center px-2 transition-colors hover:text-white">
               Tier List
             </Link>
-            <Link href="/collections" className="transition-colors hover:text-white">
+            <Link href="/collections" className="inline-flex min-h-11 items-center px-2 transition-colors hover:text-white">
               年度组合
             </Link>
-            <Link href="/awards" className="transition-colors hover:text-amber-200">
+            <Link href="/awards" className="inline-flex min-h-11 items-center px-2 transition-colors hover:text-amber-200">
               年度大赏
             </Link>
           </div>

@@ -133,7 +133,7 @@ export function HomeFeaturedShowcase() {
           <h2 className="text-lg font-bold tracking-tight text-white sm:text-xl">热门公开番组</h2>
           <Link
             href="/pools?view=public"
-            className="text-xs font-medium text-zinc-400 transition-colors hover:text-white sm:text-sm"
+            className="inline-flex min-h-11 items-center px-2 text-xs font-medium text-zinc-400 transition-colors hover:text-white sm:text-sm"
           >
             全部 →
           </Link>
@@ -204,7 +204,7 @@ export function HomeFeaturedShowcase() {
           <h2 className="text-lg font-bold tracking-tight text-white sm:text-xl">动画音乐曲单</h2>
           <Link
             href="/anisong"
-            className="text-xs font-medium text-zinc-400 transition-colors hover:text-white sm:text-sm"
+            className="inline-flex min-h-11 items-center px-2 text-xs font-medium text-zinc-400 transition-colors hover:text-white sm:text-sm"
           >
             全部 →
           </Link>

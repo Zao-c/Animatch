@@ -40,13 +40,13 @@ describe("onboarding guide copy", () => {
 
   it("explains match undo, skip, unseen, and reset actions", () => {
     expect(presentationSource).toContain("<kbd");
-    expect(presentationSource).toContain("左边");
-    expect(presentationSource).toContain("右边");
+    expect(presentationSource).toContain("左没看过");
     expect(matchSource).toContain("对决设置");
     expect(matchSource).toContain("getComparisonResultForShortcut");
     expect(matchSource).toContain("撤回上次选择");
     expect(matchSource).toContain("重开本轮");
-    expect(presentationSource).toContain("左边没看过");
+    expect(presentationSource).toContain("左没看过");
+    expect(presentationSource).toContain("右没看过");
   });
 
   it("explains tier sharing, export, and manual display behavior", () => {

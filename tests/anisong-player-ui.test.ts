@@ -37,7 +37,7 @@ describe("song playback controls", () => {
     const html = renderToStaticMarkup(createElement(SongMatchCard, { track, boardId: "board", side: "right", disabled: false, onPick() {}, onUnheard() {} }));
     expect(html).toContain('data-playback="idle"');
     expect(html).toContain('aria-keyshortcuts="e"');
-    expect(html).toContain("音乐曲目");
+    expect(html).toContain("其他");
     expect(html).not.toContain("动画未填写");
     expect(html).toContain("更喜欢右边");
   });

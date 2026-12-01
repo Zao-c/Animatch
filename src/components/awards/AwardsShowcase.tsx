@@ -123,15 +123,22 @@ export function AwardsShowcase({
                           key={`${poster.id}-${index}`}
                           className="street-poster-card h-36 shrink-0 overflow-hidden bg-[#18181D] sm:h-44"
                         >
-                          <img
-                            src={poster.coverUrl}
-                            alt=""
-                            loading="eager"
-                            decoding="async"
-                            draggable={false}
-                            referrerPolicy="no-referrer"
-                            className="h-full w-full object-cover"
-                          />
+                          {/* Only the first marquee copy loads artwork; the
+                              repeats are purely decorative and stay as tinted
+                              placeholders so one poster is fetched once. */}
+                          {copy === 0 ? (
+                            <img
+                              src={poster.coverUrl}
+                              alt=""
+                              loading={rowIndex === 0 && index < 12 ? "eager" : "lazy"}
+                              decoding="async"
+                              draggable={false}
+                              referrerPolicy="no-referrer"
+                              className="h-full w-full object-cover"
+                            />
+                          ) : (
+                            <div className="h-full w-full bg-gradient-to-b from-[#1D1D23] to-[#141418]" />
+                          )}
                         </div>
                       ))}
                     </div>

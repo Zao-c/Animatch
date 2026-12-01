@@ -32,6 +32,7 @@ function LoginContent() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [inviteCode, setInviteCode] = useState("");
   const [recoveryCode, setRecoveryCode] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -46,7 +47,7 @@ function LoginContent() {
     try {
       await friendLogin({
         username,
-        inviteCode: "",
+        inviteCode,
         password,
         recoveryCode
       });
@@ -117,6 +118,23 @@ function LoginContent() {
                 </button>
               </div>
             </div>
+
+            <label className="block">
+              <span className="text-sm font-medium text-zinc-200">邀请码</span>
+              <input
+                name="inviteCode"
+                autoComplete="off"
+                spellCheck={false}
+                disabled={isSubmitting}
+                value={inviteCode}
+                onChange={(event) => setInviteCode(event.target.value)}
+                className="anime-field mt-2"
+                placeholder="新账号需要填写"
+              />
+              <span className="mt-1.5 block text-xs text-zinc-500">
+                没有好友暗号？请向邀请你的人索取。已有账号只需密码。
+              </span>
+            </label>
 
             <details className="text-xs text-zinc-400">
               <summary className="cursor-pointer py-2 hover:text-zinc-200">使用管理员恢复码重置密码</summary>

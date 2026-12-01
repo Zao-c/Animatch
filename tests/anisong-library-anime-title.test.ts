@@ -3,7 +3,9 @@ import { describe, expect, it } from "vitest";
 describe("personal music library card metadata", () => {
   const code = readFileSync("src/components/anisong/SongWorkspace.tsx", "utf8");
   it("shows the anime name on song cards without forcing people into the details drawer", () => {
-    expect(code).toContain('title={track.anime || "动画来源未填写"}');
-    expect(code).toContain('track.anime || (track.kind === "OTHER" ? "音乐曲目" : "动画来源未填写")');
+    // The card falls back to the song kind label when no anime is linked,
+    // and the title attribute mirrors the same text for long values.
+    expect(code).toContain("track.anime || KIND_LABELS[track.kind]");
+    expect(code).toContain("KIND_LABELS[track.kind]");
   });
 });

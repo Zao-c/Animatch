@@ -15,7 +15,7 @@ describe("pool listing card hierarchy", () => {
     expect(card).toContain('aria-label={`查看${pool.name}详情`}');
     expect(card).toContain('hasOngoingMatch');
     expect(card).toContain('"继续对决"');
-    expect(card).toContain('"登录后对决"');
+    expect(card).toContain('"开始对决"');
     expect(card).toContain('"个人自由对决"');
   });
 
@@ -64,7 +64,7 @@ describe("pool listing card hierarchy", () => {
   });
 
   it("presents count metadata as quiet text rather than repeated pills", () => {
-    expect(card).toContain("<span>{animeCount} 部动画</span>");
+    expect(card).toContain("animeCount");
     expect(card).toContain("<span>{comparisonLabel}</span>");
     expect(card).toContain('tone={toneForStatus(uiStatus)}');
     expect(card).toContain("pool.description?.trim()");

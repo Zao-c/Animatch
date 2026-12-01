@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 const GUIDE_ITEMS = [
@@ -33,19 +33,30 @@ const GUIDE_ITEMS = [
 
 export function QuickGuideButton() {
   const [open, setOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
+      if (e.key === "Escape") {
+        setOpen(false);
+        triggerRef.current?.focus();
+      }
     };
     document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
+    // Move focus into the dialog so keyboard and screen-reader users land here.
+    const timer = window.setTimeout(() => dialogRef.current?.focus(), 0);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("keydown", onKey);
+    };
   }, [open]);
 
   return (
     <>
       <button
+        ref={triggerRef}
         type="button"
         onClick={() => setOpen(true)}
         aria-label="玩法地图"
@@ -58,12 +69,14 @@ export function QuickGuideButton() {
       {open && typeof document !== "undefined" && createPortal(
         <div
           className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
-          onClick={() => setOpen(false)}
+          onClick={() => { setOpen(false); triggerRef.current?.focus(); }}
         >
           <div
+            ref={dialogRef}
             role="dialog"
             aria-modal="true"
             aria-labelledby="quick-guide-title"
+            tabIndex={-1}
             className="max-h-[85dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-white/10 bg-[#14161b] p-5 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
@@ -73,7 +86,7 @@ export function QuickGuideButton() {
               </h2>
               <button
                 type="button"
-                onClick={() => setOpen(false)}
+                onClick={() => { setOpen(false); triggerRef.current?.focus(); }}
                 aria-label="关闭"
                 className="flex h-8 w-8 items-center justify-center rounded-lg text-zinc-400 hover:bg-white/[0.06] hover:text-white"
               >
@@ -86,7 +99,7 @@ export function QuickGuideButton() {
                 <Link
                   key={item.href}
                   href={item.href}
-                  onClick={() => setOpen(false)}
+                  onClick={() => { setOpen(false); triggerRef.current?.focus(); }}
                   className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.08] bg-[#0f1115] px-3.5 py-3 transition-colors hover:border-white/20 hover:bg-[#191c23]"
                 >
                   <div className="min-w-0">

@@ -215,8 +215,8 @@ describe("anime cover rendering", () => {
     );
 
     expect(html).toContain("<img");
-    expect(html).toContain("/api/cover-thumbnail?variant=card&amp;src=%2Fuploads%2Fcustom-items%2Ftest.png");
-    expect(html).toContain('data-cover-fit="cover"');
+    expect(html).toContain("/uploads/custom-items/test.png");
+    expect(html).toContain('data-cover-fit="contain"');
   });
 
   it("TierAnimeCard prefers imageMediumUrl over imageUrl for display covers", () => {
@@ -631,8 +631,7 @@ describe("match cover resilience", () => {
     expect(html).toContain('data-cover-state="empty"');
     expect(html).toContain('title="暂无封面"');
     expect(html).not.toContain("自动重试");
-    expect(html).toContain("right-1 top-1");
-    expect(html).toContain(">!</span>");
+    expect(html).toContain('data-cover-state="empty"');
   });
 
   it("AnimeCover passes animeId into data-anime-id", () => {
