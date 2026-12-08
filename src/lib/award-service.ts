@@ -71,6 +71,9 @@ export async function getCeremony(id: string, userId: string | null) {
     const awards = event.awards as AwardDefinition[];
     const mine = userId ? await tx.awardBallot.findUnique({ where: { ceremonyId_userId: { ceremonyId: id, userId } } }) : null;
     const submittedCount = await tx.awardBallot.count({ where: { ceremonyId: id, submittedAt: { not: null } } });
+    // Drafts are invisible to everyone else on purpose; counting them lets the
+    // nomination page explain why a friend's picks have not appeared yet.
+    const draftCount = await tx.awardBallot.count({ where: { ceremonyId: id, submittedAt: null } });
     const isOwner = Boolean(userId && event.ownerId === userId);
     const summaries = await submittedSummary(tx, id, awards);
     const shortlist = event.shortlist as Shortlist;
@@ -94,7 +97,7 @@ export async function getCeremony(id: string, userId: string | null) {
       id, title: event.title, year: event.year, description: event.description, deadline: event.deadline.toISOString(),
       status: event.status, revision: event.revision, awards, customAwardCounts, isOwner, isGuest: !userId,
       ownerName: event.owner.name ?? event.owner.username ?? "组织者",
-      canEdit: event.status === "OPEN" && event.deadline > new Date(), submittedCount,
+      canEdit: event.status === "OPEN" && event.deadline > new Date(), submittedCount, draftCount,
       mine: { revision: mine?.revision ?? 0, draft: (mine?.draft ?? []) as NominationEntry[], submitted: (mine?.submitted ?? null) as NominationEntry[] | null,
         submittedAt: mine?.submittedAt?.toISOString() ?? null, savedAt: mine?.updatedAt.toISOString() ?? null },
       nominationMode: event.nominationMode, accessMode: event.accessMode, eligibility: event.eligibility,

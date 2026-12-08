@@ -1501,6 +1501,19 @@ export function CeremonyWorkspace({
               </div>
             </div>
 
+            {/* Drafts stay private until submitted, so say so instead of leaving
+                people wondering why a friend's nominations never show up. */}
+            {(data.submittedCount > 0 || (data.draftCount ?? 0) > 0) && (
+              <p className="mt-2 text-xs leading-5 text-[#9CA3AF]">
+                {data.submittedCount > 0
+                  ? <>已有 <span className="font-bold text-[#D4FF00]">{data.submittedCount}</span> 位群友提交提名，可在奖项的「添加候选」里查看「群友已提名」。</>
+                  : <>还没有人提交提名，暂时看不到别人的候选。</>}
+                {(data.draftCount ?? 0) > 0 && (
+                  <> 另有 <span className="font-bold text-white">{data.draftCount}</span> 位群友正在填写草稿，提交后才能互相看到。</>
+                )}
+              </p>
+            )}
+
             {/* Category Jump Bar */}
             <div className="mt-3 flex gap-2 overflow-x-auto pb-0.5">
               {categories.filter((c) => c !== "玩家自创").map((cat) => {
