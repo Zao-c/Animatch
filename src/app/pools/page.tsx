@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { FormEvent, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { CoverStrip } from "@/components/pools/CoverStrip";
 import { AnimeCover } from "@/components/AnimeCover";
 import { PageShell } from "@/components/PageShell";
 import { AppBadge } from "@/components/ui/AppBadge";
@@ -586,11 +587,13 @@ function PoolCard({
         isArchived ? "opacity-70 grayscale-[0.18]" : ""
       }`}
     >
-      <CoverStrip
-        images={pool.coverImages ?? []}
-        fallbacks={pool.coverImageFallbacks ?? []}
-        title={pool.name}
-      />
+      <Link href={`/pools/${pool.id}`} aria-label={`打开${pool.name}番组`} className="block focus-visible:ring-2 focus-visible:ring-inset">
+        <CoverStrip
+          images={pool.coverImages ?? []}
+          fallbacks={pool.coverImageFallbacks ?? []}
+          title={pool.name}
+        />
+      </Link>
       <div className="flex flex-1 flex-col p-4">
       {isEditing ? (
         <div className="space-y-3">
@@ -821,81 +824,6 @@ function PoolCard({
       )}
       </div>
     </AppCard>
-  );
-}
-
-function CoverStrip({
-  images,
-  fallbacks,
-  title
-}: {
-  images: string[];
-  fallbacks: (string | null | undefined)[];
-  title: string;
-}) {
-  const visibleImages = images.slice(0, 5);
-
-  if (visibleImages.length === 0) {
-    return (
-      <div className="flex h-36 items-center justify-center border-b border-white/[0.06] bg-[#101216] px-4 text-sm font-semibold tracking-wide text-zinc-500">
-        暂无封面
-      </div>
-    );
-  }
-
-  if (visibleImages.length === 1) {
-    return (
-      <div className="h-36 overflow-hidden border-b border-white/[0.06] bg-[#101216]">
-        <AnimeCover
-          src={visibleImages[0]}
-          secondarySrc={fallbacks[0] ?? null}
-          title={title}
-          size="sm"
-          className="h-full w-full rounded-none border-0"
-        />
-      </div>
-    );
-  }
-
-  if (visibleImages.length <= 3) {
-    const colClass = visibleImages.length === 2 ? "grid-cols-2" : "grid-cols-3";
-    return (
-      <div className={`grid h-36 ${colClass} gap-0.5 border-b border-white/[0.06] bg-[#101216]`}>
-        {visibleImages.map((image, index) => (
-          <AnimeCover
-            key={`${image}-${index}`}
-            src={image}
-            secondarySrc={fallbacks[index] ?? null}
-            title={title}
-            size="sm"
-            className="h-full w-full rounded-none border-0"
-          />
-        ))}
-      </div>
-    );
-  }
-
-  return (
-    <div className="grid h-36 grid-cols-[1.35fr_1fr_1fr] grid-rows-2 gap-0.5 overflow-hidden border-b border-white/[0.06] bg-[#101216]">
-      <AnimeCover
-        src={visibleImages[0]}
-        secondarySrc={fallbacks[0] ?? null}
-        title={title}
-        size="sm"
-        className="row-span-2 h-full w-full rounded-none border-0"
-      />
-      {visibleImages.slice(1, 5).map((image, index) => (
-        <AnimeCover
-          key={`${image}-${index + 1}`}
-          src={image}
-          secondarySrc={fallbacks[index + 1] ?? null}
-          title={title}
-          size="sm"
-          className="h-full w-full rounded-none border-0"
-        />
-      ))}
-      {visibleImages.length === 4 ? <div className="bg-[#181b21]" /> : null}
-    </div>
   );
 }
 

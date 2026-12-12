@@ -45,6 +45,7 @@ import { exportShareCardAsPng } from "@/lib/share-export";
 import { DEFAULT_TIER_CONFIG, type TierRowConfig } from "@/lib/tier-config";
 import { isSlowNetwork, prewarmCoverUrls } from "@/lib/cover-prewarm";
 import { getAnimeCoverUrl } from "@/lib/anime-cover-url";
+import { getCardCoverUrl } from "@/lib/smart-cover-url";
 import {
   DEFAULT_TIER_LABELS,
   readTierLabels,
@@ -358,7 +359,7 @@ function TierPageContent({ params }: { params: { poolId: string; runId: string }
     if (allItems.length === 0) return;
 
     const coverUrls = allItems.map((item) =>
-      getAnimeCoverUrl(item, { intent: "display" })
+      getCardCoverUrl(item)
     );
 
     const limit = isSlowNetwork() ? 6 : 12;

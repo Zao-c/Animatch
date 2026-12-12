@@ -1,15 +1,47 @@
+import { isAniMatchCosCoverUrl } from "./image-proxy";
+
 /** Browser-only delivery scheduler. Local image requests leave HTTP slots for APIs. */
 type Lane = "local" | "remote";
 type Task = { source: string; lane: Lane; priority: number; start: () => void };
 type Options = { signal: AbortSignal; priority?: number; timeoutMs?: number };
 const abortError = () => new DOMException("Aborted", "AbortError");
 
+// Image events do not expose HTTP status. Require failures on three different
+// objects in a short window, scoped to one COS bucket and this page only.
+const hosts = new Map<string, { failed: Set<string>; until: number }>();
+class HostCoolingDown extends Error {}
+
+function cosHost(source: string) {
+  if (!source.startsWith("https://")) return;
+  try {
+    const url = new URL(source);
+    if (isAniMatchCosCoverUrl(url)) return url.origin;
+  } catch { /* Invalid URLs are handled by the normal image error path. */ }
+}
+
+function coolingDown(host: string) {
+  const state = hosts.get(host);
+  return !!state && state.failed.size >= 3 && state.until > Date.now();
+}
+
+function recordFailure(host: string, source: string) {
+  const now = Date.now();
+  const previous = hosts.get(host);
+  const state = previous && previous.until > now
+    ? previous : { failed: new Set<string>(), until: now + 10000 };
+  if (state.failed.size >= 3) return;
+  state.failed.add(source);
+  if (state.failed.size === 3) state.until = now + 45000;
+  boundedSet(hosts, host, state);
+}
+
 export class CoverRequestQueue {
   private active = { local: 0, remote: 0 };
   private waiting: Task[] = [];
   constructor(private createImage: () => HTMLImageElement = () => new Image(), private limits = { local: 2, remote: 4 }) {}
-  load(source: string, { signal, priority = 0, timeoutMs = 6000 }: Options): Promise<string> {
+  load(source: string, { signal, priority = 0, timeoutMs = 6000, hasBackup = false }: Options & { hasBackup?: boolean }): Promise<string> {
     if (signal.aborted) return Promise.reject(abortError());
+    const host = cosHost(source);
     const lane: Lane = source.startsWith("/") ? "local" : "remote";
     return new Promise((resolve, reject) => {
       let image: HTMLImageElement | undefined, timer: ReturnType<typeof setTimeout> | undefined, active = false, settled = false;
@@ -18,12 +50,23 @@ export class CoverRequestQueue {
         settled = true; clearTimeout(timer); signal.removeEventListener("abort", abort);
         const index = this.waiting.indexOf(task); if (index >= 0) this.waiting.splice(index, 1);
         if (image) { image.onload = null; image.onerror = null; if (error) image.removeAttribute("src"); }
-        if (active) this.active[lane]--;
+        if (active) {
+          this.active[lane]--;
+          if (host && !signal.aborted) {
+            if (error) recordFailure(host, source);
+            else hosts.delete(host);
+          }
+        }
         error ? reject(error) : resolve(source);
         this.pump();
       };
       const abort = () => finish(abortError());
       const task: Task = { source, lane, priority, start: () => {
+        // Check at dispatch time too: most of the collage can already be queued.
+        if (host && hasBackup && coolingDown(host)) {
+          finish(new HostCoolingDown());
+          return;
+        }
         active = true; this.active[lane]++;
         try {
           image = this.createImage(); image.referrerPolicy = "no-referrer"; image.decoding = "async";
@@ -77,7 +120,11 @@ export function forgetCoverSource(source: string) {
 }
 export function retryCoverSources(sources: readonly string[]) {
   successful.delete(keyFor(sources));
-  for (const source of sources) failures.delete(source);
+  for (const source of sources) {
+    failures.delete(source);
+    const host = cosHost(source);
+    if (host) hosts.delete(host);
+  }
 }
 // Start a second request only if the first stalls. Definite failures advance
 // immediately. A long list of alternative URLs never consumes the entire queue.
@@ -108,6 +155,7 @@ async function deliver(sources: readonly string[], signal: AbortSignal, priority
         queue.load(source, {
           signal: controller.signal,
           priority: priority.value,
+          hasBackup: pending.length > 0,
           timeoutMs: localBackup ? 2400 : 6000
         }).then(
           value => {
@@ -118,7 +166,7 @@ async function deliver(sources: readonly string[], signal: AbortSignal, priority
           error => {
             if (done) return;
             active--;
-            boundedSet(failures, source, Date.now() + 10000);
+            if (!(error instanceof HostCoolingDown)) boundedSet(failures, source, Date.now() + 10000);
             if (pending.length) start();
             else if (!active) reject(error);
           }

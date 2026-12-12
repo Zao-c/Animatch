@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { needsSmartCover, smartCoverUrl } from "../src/lib/smart-cover-url";
+import { getCardCoverUrl, needsSmartCover, smartCoverUrl } from "../src/lib/smart-cover-url";
 
 describe("smart cover URLs", () => {
   it("uses separate cached versions for 2:3 cards and square tier lists", () => {
@@ -38,4 +38,13 @@ describe("smart cover URLs", () => {
     const newUrl = smartCoverUrl("/uploads/anime-covers/new.webp", "MANAMI", "tier");
     expect(oldUrl).not.toBe(newUrl);
   });
+});
+
+it("prefers a local card for a mirror but preserves user overrides", () => {
+  const cachedCoverUrl = "https://test.cos.ap-shanghai.myqcloud.com/animatch/covers/card.png";
+  const imageUrl = "/uploads/custom-items/card.png";
+  const item = { cachedCoverUrl, imageUrl, source: "CUSTOM_UPLOAD" };
+  expect(getCardCoverUrl(item)).toBe(smartCoverUrl(imageUrl, item.source, "card"));
+  expect(getCardCoverUrl({ ...item, coverUrlOverride: cachedCoverUrl }))
+    .toBe(smartCoverUrl(cachedCoverUrl, item.source, "card"));
 });

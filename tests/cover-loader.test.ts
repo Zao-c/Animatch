@@ -179,3 +179,30 @@ it("races a different delivery path while other proxies hang and releases the lo
   expect(started).toEqual(["/slow1", direct]);
   expect(coverLoaderStats().active).toEqual({ local: 0, remote: 0 });
 });
+
+it("pauses a failing COS bucket only when a backup exists and probes again after cooldown", async () => {
+  vi.useFakeTimers();
+  const started: string[] = [];
+  const bucket = "https://down.cos.ap-shanghai.myqcloud.com/animatch/covers/";
+  let down = true;
+  vi.stubGlobal("Image", class extends ControlledImage {
+    set src(value: string) {
+      if (!value) return;
+      started.push(value);
+      if (down && value.startsWith(bucket)) this.onerror?.();
+      else this.onload?.();
+    }
+  });
+  const load = (sources: string[]) => loadCoverImage(sources, { signal: new AbortController().signal });
+  for (let i = 0; i < 4; i++) {
+    expect(await load([bucket + i, "/cache/" + i])).toBe("/cache/" + i);
+  }
+  expect(started.filter(url => url.startsWith(bucket))).toHaveLength(3);
+  const other = bucket.replace("down.", "up.") + "one";
+  expect(await load([other, "/cache/other"])).toBe(other);
+  await expect(load([bucket + "only"])).rejects.toThrow();
+  expect(started).toContain(bucket + "only");
+  down = false;
+  await vi.advanceTimersByTimeAsync(45001);
+  expect(await load([bucket + "probe", "/cache/probe"])).toBe(bucket + "probe");
+});

@@ -2,88 +2,13 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { AnimeCover } from "@/components/AnimeCover";
+import { CoverStrip } from "@/components/pools/CoverStrip";
 import { SongCover } from "@/components/anisong/SongCover";
 import { AppBadge } from "@/components/ui/AppBadge";
 import { appButtonClasses } from "@/components/ui/AppButton";
 import { listPools } from "@/lib/client-api";
 import { songRequest } from "@/lib/anisong/client";
 import type { SongTemplateView } from "@/lib/anisong/types";
-
-function PoolCollage({
-  images,
-  fallbacks,
-  title
-}: {
-  images: string[];
-  fallbacks: (string | null | undefined)[];
-  title: string;
-}) {
-  const visibleImages = images.slice(0, 5);
-
-  if (visibleImages.length === 0) {
-    return (
-      <div className="flex h-36 items-center justify-center border-b border-white/[0.06] bg-[#101216] px-4 text-sm font-semibold text-zinc-500">
-        暂无封面
-      </div>
-    );
-  }
-
-  if (visibleImages.length === 1) {
-    return (
-      <div className="h-36 overflow-hidden border-b border-white/[0.06] bg-[#101216]">
-        <AnimeCover
-          src={visibleImages[0]}
-          secondarySrc={fallbacks[0] ?? null}
-          title={title}
-          size="sm"
-          className="h-full w-full rounded-none border-0"
-        />
-      </div>
-    );
-  }
-
-  if (visibleImages.length <= 3) {
-    const colClass = visibleImages.length === 2 ? "grid-cols-2" : "grid-cols-3";
-    return (
-      <div className={`grid h-36 ${colClass} gap-0.5 overflow-hidden border-b border-white/[0.06] bg-[#101216]`}>
-        {visibleImages.map((image, index) => (
-          <AnimeCover
-            key={`${image}-${index}`}
-            src={image}
-            secondarySrc={fallbacks[index] ?? null}
-            title={title}
-            size="sm"
-            className="h-full w-full rounded-none border-0"
-          />
-        ))}
-      </div>
-    );
-  }
-
-  return (
-    <div className="grid h-36 grid-cols-[1.35fr_1fr_1fr] grid-rows-2 gap-0.5 overflow-hidden border-b border-white/[0.06] bg-[#101216]">
-      <AnimeCover
-        src={visibleImages[0]}
-        secondarySrc={fallbacks[0] ?? null}
-        title={title}
-        size="sm"
-        className="row-span-2 h-full w-full rounded-none border-0"
-      />
-      {visibleImages.slice(1, 5).map((image, index) => (
-        <AnimeCover
-          key={`${image}-${index + 1}`}
-          src={image}
-          secondarySrc={fallbacks[index + 1] ?? null}
-          title={title}
-          size="sm"
-          className="h-full w-full rounded-none border-0"
-        />
-      ))}
-      {visibleImages.length === 4 ? <div className="bg-[#181b21]" /> : null}
-    </div>
-  );
-}
 
 async function loadPools() {
   return (await listPools({ view: "public", featured: true })).items;
@@ -173,7 +98,7 @@ export function HomeFeaturedShowcase() {
                   href={`/pools/${pool.id}`}
                   className="group flex min-w-0 flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-[#14161b] transition duration-anime hover:border-white/25 hover:bg-[#181b21]"
                 >
-                  <PoolCollage
+                  <CoverStrip
                     images={pool.coverImages ?? []}
                     fallbacks={pool.coverImageFallbacks ?? []}
                     title={pool.name}

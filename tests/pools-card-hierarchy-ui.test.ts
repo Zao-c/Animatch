@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 describe("pool listing card hierarchy", () => {
   const source = readFileSync("src/app/pools/page.tsx", "utf8");
-  const card = source.slice(source.indexOf("function PoolCard("), source.indexOf("function CoverStrip("));
+  const card = source.slice(source.indexOf("function PoolCard("), source.indexOf("function parsePoolView("));
 
   it("uses one consistent primary duel action and retains a quiet details link", () => {
     expect(card).toContain("canMatch || canPromptLoginToMatch ? (");
