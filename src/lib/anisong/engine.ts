@@ -50,7 +50,9 @@ export function rankSongs(document: SongDocument) {
   const groups = new Map<number, SongScore[]>();
   for (const score of automatic) {
     const key = Math.round(score.eloScore * 1e6);
-    groups.set(key, [...(groups.get(key) ?? []), score]);
+    const group = groups.get(key);
+    if (group) group.push(score);
+    else groups.set(key, [score]);
   }
   for (const group of groups.values()) {
     if (group.length < 2) continue;
@@ -96,8 +98,9 @@ export function songPairingCandidates<T extends ScoreItem>(scores: T[], random: 
   return [...selected.values()];
 }
 
-export function nextSongPair(document: SongDocument, random: () => number = pairingRandom(document)) {
-  const ranking = rankSongs(document);
+export function nextSongPair(document: SongDocument, random: () => number = pairingRandom(document),
+  ranking = rankSongs(document)
+) {
   const compared = new Set(document.events.filter(e => ["LEFT_WIN", "RIGHT_WIN", "DRAW"].includes(e.result))
     .map(e => makePairKey(e.leftId, e.rightId)));
   const recent = new Set(document.events.slice(-12).map(e => makePairKey(e.leftId, e.rightId)));
@@ -112,8 +115,7 @@ export function nextSongPair(document: SongDocument, random: () => number = pair
   return random() < 0.5 ? { left, right } : { left: right, right: left };
 }
 
-export function songSnapshot(title: string, document: SongDocument): SongSnapshot {
-  const ranking = rankSongs(document);
+export function songSnapshot(title: string, document: SongDocument, ranking = rankSongs(document)): SongSnapshot {
   const rows = [...DEFAULT_TIER_CONFIG.rows.map(row => ({ ...row, scores: ranking.tiers[row.id] })),
     { id: "pending", label: "待比较", color: "#64748b", scores: ranking.pending },
     { id: "hidden", label: "未听过", color: "#475569", scores: ranking.hidden }];

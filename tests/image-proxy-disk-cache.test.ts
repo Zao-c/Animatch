@@ -1,10 +1,20 @@
-import { existsSync, unlinkSync, mkdirSync, readdirSync } from "node:fs";
+import dns from "dns/promises";
+import { tmpdir } from "node:os";
+import { existsSync, mkdtempSync, rmSync, readdirSync } from "node:fs";
 import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { readFileSync } from "node:fs";
 import crypto from "crypto";
 import path from "path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { GET } from "../src/app/api/image-proxy/route";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+// Set the directory before the route reads its module-level configuration.
+const DISK_CACHE_DIR = mkdtempSync(path.join(tmpdir(), "animatch-images-"));
+vi.stubEnv("ANIMATCH_IMAGE_CACHE_DIR", DISK_CACHE_DIR);
+const { GET } = await import("../src/app/api/image-proxy/route");
+
+afterAll(() => {
+  vi.unstubAllEnvs();
+  rmSync(DISK_CACHE_DIR, { recursive: true, force: true });
+});
 
 function resetImageCache() {
   const store = (globalThis as Record<string, unknown>).__animatchImageProxyCache as
@@ -16,36 +26,15 @@ function resetImageCache() {
   }
 }
 
-const DISK_CACHE_DIR = (() => {
-  const envDir = process.env.ANIMATCH_IMAGE_CACHE_DIR;
-  if (envDir) return envDir;
-  return path.join(process.cwd(), "data", "image-cache");
-})();
-
 function cleanDiskCacheDir() {
-  try {
-    const files = readdirSync(DISK_CACHE_DIR);
-    for (const file of files) {
-      const filePath = path.join(DISK_CACHE_DIR, file);
-      try {
-        unlinkSync(filePath);
-      } catch {
-        // ignore
-      }
-    }
-  } catch {
-    // dir may not exist
+  for (const file of readdirSync(DISK_CACHE_DIR)) {
+    rmSync(path.join(DISK_CACHE_DIR, file), { force: true });
   }
 }
 
 beforeEach(() => {
-  cleanDiskCacheDir();
+  vi.spyOn(dns, "lookup").mockResolvedValue([{ address: "203.0.113.10", family: 4 }] as never);
   resetImageCache();
-  try {
-    mkdirSync(DISK_CACHE_DIR, { recursive: true });
-  } catch {
-    // ignore
-  }
 });
 
 afterEach(() => {

@@ -6,5 +6,5 @@ export function makePairKey(a: string, b: string): string {
     throw new Error("Both anime ids are required");
   }
 
-  return [left, right].sort().join(":");
+  return left < right ? left + ":" + right : right + ":" + left;
 }

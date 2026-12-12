@@ -186,6 +186,18 @@ export function scorePairCandidate(params: PairPriorityParams & {
   const rankedB = rankedScores.find((score) => score.animeId === params.b.animeId);
   const left = rankedA ?? { ...params.a, rankIndex: 0, percentile: 0.5 };
   const right = rankedB ?? { ...params.b, rankIndex: 1, percentile: 0.5 };
+  return scoreRankedPair(left, right, rankedScores, weights, params);
+}
+
+// Enumeration already has the ranked items. Looking them up for every pair
+// would turn a quadratic scan into a cubic one.
+function scoreRankedPair(
+  left: RankedScoreItem,
+  right: RankedScoreItem,
+  rankedScores: RankedScoreItem[],
+  weights: PairingWeights,
+  params: Pick<PairPriorityParams, "hasCompared" | "isRecentPair"> & { random?: () => number }
+): PairCandidateScore {
   const reasons = [
     coldStartReason(left, right, rankedScores, weights),
     lowExposureReason(left, right, weights),
@@ -200,8 +212,8 @@ export function scorePairCandidate(params: PairPriorityParams & {
   const total = reasons.reduce((sum, reason) => sum + reason.value, 0);
 
   return {
-    leftAnimeId: params.a.animeId,
-    rightAnimeId: params.b.animeId,
+    leftAnimeId: left.animeId,
+    rightAnimeId: right.animeId,
     total,
     reasons
   };
@@ -221,20 +233,20 @@ export function pickNextPair(
 
   const rankedScores = rankScores(visibleScores);
   const stage = options.stage ?? "DRAFTING";
-  const candidates = buildCandidates({
+  let best: PairCandidateScore | null = null;
+  let bestRecent: PairCandidateScore | null = null;
+  // Visit in the original order, including repeats, so seeded jitter is stable.
+  visitCandidates({
     scores: rankedScores,
     comparedPairKeys,
     recentPairKeys,
     stage,
     random: options.random ?? Math.random
+  }, (candidate, recent) => {
+    if (recent) bestRecent = betterCandidate(bestRecent, candidate);
+    else best = betterCandidate(best, candidate);
   });
-  const nonRecentCandidates = candidates.filter(
-    (candidate) => !recentPairKeys.has(makePairKey(candidate.leftAnimeId, candidate.rightAnimeId))
-  );
-  const selected =
-    selectCandidate(nonRecentCandidates) ??
-    selectCandidate(candidates) ??
-    fallbackPair(visibleScores);
+  const selected: PairCandidateScore | null = best ?? bestRecent ?? fallbackPair(visibleScores);
 
   if (selected === null) {
     return null;
@@ -251,37 +263,43 @@ export function pickNextPair(
   };
 }
 
-export function buildCandidates(params: {
+type CandidateOptions = {
   scores: RankedScoreItem[];
   comparedPairKeys: ReadonlySet<string>;
   recentPairKeys: ReadonlySet<string>;
   stage: RankingProgressStage;
   random: () => number;
-}): PairCandidateScore[] {
+};
+
+export function buildCandidates(params: CandidateOptions): PairCandidateScore[] {
   const candidates: PairCandidateScore[] = [];
+  visitCandidates(params, candidate => candidates.push(candidate));
+  return candidates;
+}
+
+function visitCandidates(
+  params: CandidateOptions,
+  visit: (candidate: PairCandidateScore, recent: boolean) => void
+) {
+  if (params.scores.length < 2) return;
+  params.scores.forEach(validateScoreItem);
+  const weights = STAGE_WEIGHTS[params.stage];
 
   for (let leftIndex = 0; leftIndex < params.scores.length - 1; leftIndex += 1) {
     for (let rightIndex = leftIndex + 1; rightIndex < params.scores.length; rightIndex += 1) {
       const left = params.scores[leftIndex];
       const right = params.scores[rightIndex];
       const pairKey = makePairKey(left.animeId, right.animeId);
-      const candidate = scorePairCandidate({
-        a: left,
-        b: right,
+      if (left.animeId === right.animeId || left.isHidden || right.isHidden) continue;
+      const recent = params.recentPairKeys.has(pairKey);
+      const candidate = scoreRankedPair(left, right, params.scores, weights, {
         hasCompared: params.comparedPairKeys.has(pairKey),
-        isRecentPair: params.recentPairKeys.has(pairKey),
-        stage: params.stage,
-        random: params.random,
-        rankedScores: params.scores
+        isRecentPair: recent,
+        random: params.random
       });
-
-      if (candidate.total > Number.NEGATIVE_INFINITY) {
-        candidates.push(candidate);
-      }
+      if (candidate.total > Number.NEGATIVE_INFINITY) visit(candidate, recent);
     }
   }
-
-  return candidates;
 }
 
 export function makeUnorderedPairKey(leftAnimeId: string, rightAnimeId: string): string {
@@ -469,28 +487,27 @@ function randomJitterReason(random: () => number, weights: PairingWeights): Pair
 }
 
 function nearestBoundary(percentile: number): { boundary: number; distance: number } {
-  return TIER_BOUNDARIES.map((boundary) => ({
-    boundary,
-    distance: Math.abs(percentile - boundary)
-  })).sort((a, b) => a.distance - b.distance)[0];
+  let boundary: number = TIER_BOUNDARIES[0];
+  let distance = Math.abs(percentile - boundary);
+  for (const value of TIER_BOUNDARIES) {
+    const delta = Math.abs(percentile - value);
+    if (delta < distance) {
+      boundary = value;
+      distance = delta;
+    }
+  }
+  return { boundary, distance };
 }
 
 function boundaryCloseness(distance: number): number {
   return Math.max(0, 1 - distance / 0.08);
 }
 
-function selectCandidate(candidates: PairCandidateScore[]): PairCandidateScore | null {
-  if (candidates.length === 0) {
-    return null;
-  }
-
-  return [...candidates].sort(
-    (a, b) =>
-      b.total - a.total ||
-      makePairKey(a.leftAnimeId, a.rightAnimeId).localeCompare(
-        makePairKey(b.leftAnimeId, b.rightAnimeId)
-      )
-  )[0];
+function betterCandidate(best: PairCandidateScore | null, next: PairCandidateScore) {
+  if (!best || next.total > best.total) return next;
+  if (next.total < best.total) return best;
+  const key = makePairKey(next.leftAnimeId, next.rightAnimeId);
+  return key.localeCompare(makePairKey(best.leftAnimeId, best.rightAnimeId)) < 0 ? next : best;
 }
 
 function fallbackPair(scores: ScoreItem[]): PairCandidateScore | null {

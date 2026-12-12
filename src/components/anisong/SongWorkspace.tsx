@@ -32,7 +32,17 @@ import { createClientMutationId } from "@/lib/client-id";
 type Tab = "library" | "match" | "tier";
 // Keep buffered media while the same recording remains in a subsequent round.
 const playbackKey = (track: SongTrack) => JSON.stringify([track.id, track.source, track.itunes, track.clipStart, track.clipLength]);
-export function SongWorkspace({ boardId, view = "library", initialLibraryTab = "wall" }: { boardId: string; view?: Tab; initialLibraryTab?: "wall" | "community" | "range" | "settings" }) {
+interface WorkspaceProps {
+  boardId: string;
+  view?: Tab;
+  initialLibraryTab?: "wall" | "community" | "range" | "settings";
+}
+
+export function SongWorkspace(props: WorkspaceProps) {
+  return <BoardWorkspace key={props.boardId} {...props} />;
+}
+
+function BoardWorkspace({ boardId, view = "library", initialLibraryTab = "wall" }: WorkspaceProps) {
   const router = useRouter();
   const [board, setBoard] = useState<SongBoardView | null>(null);
   const [busy, setBusy] = useState(false);
@@ -96,13 +106,37 @@ export function SongWorkspace({ boardId, view = "library", initialLibraryTab = "
     clearTask(); setEditing(next === "manual" ? "new" : null); setBatchOpen(next === "batch"); setAddMode(next); setAddOpen(true);
   }
   function toggleAdd() { if (canChangeTask()) { clearTask(); setAddOpen(true); } }
+  const pendingRead = useRef<AbortController | null>(null);
   const reload = useCallback(async () => {
+    if (lock.current) return;
+    pendingRead.current?.abort();
+    const request = new AbortController();
+    pendingRead.current = request;
     setLoading(true);
-    try { const value = await songRequest<SongBoardView>(endpoint); latestBoard.current = value; setBoard(value); setConflict(false); setError(""); setLogin(false); }
-    catch (e) { setError(e instanceof Error ? e.message : "加载失败"); setLogin(e instanceof SongApiError && e.status === 401); }
-    finally { setLoading(false); }
+    try {
+      const value = await songRequest<SongBoardView>(endpoint, { signal: request.signal });
+      if (request.signal.aborted) return;
+      latestBoard.current = value;
+      setBoard(value);
+      setConflict(false);
+      setError("");
+      setLogin(false);
+    } catch (e) {
+      if (request.signal.aborted) return;
+      setError(e instanceof Error ? e.message : "加载失败");
+      setLogin(e instanceof SongApiError && e.status === 401);
+    } finally {
+      if (!request.signal.aborted) {
+        pendingRead.current = null;
+        setLoading(false);
+      }
+    }
   }, [endpoint]);
-  useEffect(() => { void reload(); }, [reload]);
+
+  useEffect(() => {
+    void reload();
+    return () => pendingRead.current?.abort();
+  }, [reload]);
   useEffect(() => { setShareUrl(board?.shareToken ? `${window.location.origin}/anisong/share/${board.shareToken}` : ""); }, [board?.shareToken]);
   useEffect(() => () => cancelSongAudioPreload(), []);
   useEffect(() => {
@@ -114,40 +148,55 @@ export function SongWorkspace({ boardId, view = "library", initialLibraryTab = "
     clearTask(); setEditing(next);
   }
 
-  async function mutate(input: Record<string, unknown>, form?: FormData): Promise<boolean> {
-    const currentBoard = latestBoard.current;
-    if (!currentBoard || lock.current || conflict || (importing && !form?.get("importKey"))) return false;
-    lock.current = true; setBusy(true); setError(""); setNotice("");
-    cancelSongAudioPreload(); window.dispatchEvent(new CustomEvent("anisong:play", { detail: null }));
-    try {
-      if (form) form.set("revision", String(currentBoard.revision));
-      const next = await songRequest<SongBoardView>(form ? `${endpoint}/tracks` : endpoint, form ? { method: "POST", body: form } : {
-        method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...input, revision: currentBoard.revision })
-      });
-      latestBoard.current = next; setBoard(next); setNotice("已保存"); return true;
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "保存失败");
-      // A failed network response may have committed. Require a fresh revision before retrying.
-      if (!(e instanceof SongApiError) || e.status === 409 || e.status >= 500) setConflict(true);
-      if (e instanceof SongApiError && e.status === 401) setLogin(true);
-      return false;
-    } finally { lock.current = false; setBusy(false); }
-  }
-  async function auxiliary<T extends SongBoardView | TemplatePublishResult>(route: "template" | "itunes", input: Record<string, unknown>): Promise<T | null> {
+  // A batch may submit several files before React has rendered the new revision.
+  function save(route: "template", input: Record<string, unknown>): Promise<TemplatePublishResult | null>;
+  function save(route: "board" | "itunes", input: Record<string, unknown>, form?: FormData): Promise<SongBoardView | null>;
+  async function save(
+    route: "board" | "template" | "itunes",
+    input: Record<string, unknown>,
+    form?: FormData
+  ): Promise<SongBoardView | TemplatePublishResult | null> {
     const current = latestBoard.current;
-    if (!current || lock.current || conflict || importing) return null;
-    lock.current = true; setBusy(true); setError(""); setNotice("");
-    cancelSongAudioPreload(); window.dispatchEvent(new CustomEvent("anisong:play", { detail: null }));
+    if (!current || lock.current || pendingRead.current || conflict || login) return null;
+    if (importing && !form?.get("importKey")) return null;
+    lock.current = true;
+    setBusy(true);
+    setError("");
+    setNotice("");
     try {
-      const value = await songRequest<SongBoardView | TemplatePublishResult>(`${endpoint}/${route}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...input, revision: current.revision }) });
+      cancelSongAudioPreload();
+      window.dispatchEvent(new CustomEvent("anisong:play", { detail: null }));
+      if (form) form.set("revision", String(current.revision));
+      const url = route === "board" ? endpoint : endpoint + "/" + route;
+      const value = await songRequest<SongBoardView | TemplatePublishResult>(form ? endpoint + "/tracks" : url, form
+        ? { method: "POST", body: form }
+        : {
+            method: route === "board" ? "PATCH" : "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ ...input, revision: current.revision })
+          });
       const next = "board" in value ? value.board : value;
-      latestBoard.current = next; setBoard(next); setNotice(route === "template" ? "公共曲单已发布" : "iTunes 匹配已保存"); return value as T;
+      latestBoard.current = next;
+      setBoard(next);
+      setNotice(route === "template" ? "公共曲单已发布" : route === "itunes" ? "iTunes 匹配已保存" : "已保存");
+      return value;
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "保存失败");
-      if (!(cause instanceof SongApiError) || cause.status === 409 || cause.status >= 500) setConflict(true);
+      // An ambiguous result must block even callbacks captured by an older render.
+      if (!(cause instanceof SongApiError) || cause.status === 409 || cause.status >= 500) {
+        latestBoard.current = null;
+        setConflict(true);
+      }
       if (cause instanceof SongApiError && cause.status === 401) setLogin(true);
       return null;
-    } finally { lock.current = false; setBusy(false); }
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  }
+
+  async function mutate(input: Record<string, unknown>, form?: FormData) {
+    return Boolean(await save("board", input, form));
   }
 
   // For participants the checkboxes represent the current personal match range,
@@ -159,8 +208,13 @@ export function SongWorkspace({ boardId, view = "library", initialLibraryTab = "
     if (board?.templateId && libraryTab === "settings") setLibraryTab("range");
   }, [board?.templateId, libraryTab]);
   const ranking = useMemo(() => board ? rankSongs(board.document) : null, [board]);
-  const snapshot = useMemo(() => board ? songSnapshot(board.title, board.document) : null, [board]);
-  const pair = useMemo(() => board ? nextSongPair(board.document) : null, [board]);
+  const snapshot = useMemo(() => view === "tier" && board && ranking
+    ? songSnapshot(board.title, board.document, ranking) : null, [view, board, ranking]);
+  const pair = useMemo(() => view === "match" && board && ranking
+    ? nextSongPair(board.document, undefined, ranking) : null, [view, board, ranking]);
+  useEffect(() => {
+    if (pair) preloadSongAudioPair([pair.left, pair.right]);
+  }, [pair]);
   const visibleTracks = useMemo(() => board?.document.tracks.filter(t =>
     (!kind || t.kind === kind) && (!year || String(t.year) === year) && (!quarter || String(t.quarter) === quarter) &&
     (!search.trim() || [t.title, t.artist, t.anime, ...t.tags].some(s => s.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())))
@@ -169,14 +223,16 @@ export function SongWorkspace({ boardId, view = "library", initialLibraryTab = "
   const libraryPages = Math.max(1, Math.ceil(visibleTracks.length / 12));
   const currentLibraryPage = Math.min(libraryPage, libraryPages - 1);
   const pageTracks = visibleTracks.slice(currentLibraryPage * 12, (currentLibraryPage + 1) * 12);
-  const visibleMatchCount = visibleTracks.filter(t => !ranking?.scores.find(score => score.animeId === t.id)?.isHidden).length;
+  const visibleMatchCount = useMemo(() => {
+    const hidden = new Set(ranking?.scores.filter(score => score.isHidden).map(score => score.animeId));
+    return visibleTracks.filter(track => !hidden.has(track.id)).length;
+  }, [ranking, visibleTracks]);
+
   const vote = (result: SongDecision) => {
-    if (!pair) return;
-    void mutate({ action: "vote", eventId: createClientMutationId("song-vote"), leftId: pair.left.id, rightId: pair.right.id, result }).then(saved => {
-      const nextBoard = latestBoard.current;
-      if (!saved || !nextBoard) return;
-      const nextPair = nextSongPair(nextBoard.document);
-      if (nextPair) preloadSongAudioPair([nextPair.left, nextPair.right]);
+    if (!pair || latestBoard.current !== board) return;
+    void mutate({
+      action: "vote", eventId: createClientMutationId("song-vote"),
+      leftId: pair.left.id, rightId: pair.right.id, result
     });
   };
   useEffect(() => {
@@ -271,7 +327,7 @@ export function SongWorkspace({ boardId, view = "library", initialLibraryTab = "
               onClick={() => chooseAddMode(addMode === id ? "none" : id)}
               className={"min-h-11 rounded-xl border px-2 py-3 text-xs font-semibold transition hover:border-white/30 disabled:opacity-40 " + (addMode === id ? "border-zinc-200/70 bg-white/[0.1] text-white" : "border-white/10 bg-[#14161b] text-slate-200")}>{label}</button>)}
         </div>}
-      {itunesTarget && board.document.tracks.find(t => t.id === itunesTarget) && <SongItunesSearch key={itunesTarget} track={board.document.tracks.find(t => t.id === itunesTarget)} disabled={disabled} onClose={closeTask} onSaved={clearTask} onSelect={async song => Boolean(await auxiliary<SongBoardView>("itunes", { trackId: itunesTarget, itunesId: song.reference.id, country: song.reference.country }))} onRemove={async () => Boolean(await auxiliary<SongBoardView>("itunes", { trackId: itunesTarget, remove: true }))} />}
+      {itunesTarget && board.document.tracks.find(t => t.id === itunesTarget) && <SongItunesSearch key={itunesTarget} track={board.document.tracks.find(t => t.id === itunesTarget)} disabled={disabled} onClose={closeTask} onSaved={clearTask} onSelect={async song => Boolean(await save("itunes", { trackId: itunesTarget, itunesId: song.reference.id, country: song.reference.country }))} onRemove={async () => Boolean(await save("itunes", { trackId: itunesTarget, remove: true }))} />}
       {addOpen && addMode === "netease" && <SongNeteaseSearch initialOpen tracks={board.document.tracks} disabled={disabled} onSave={data => mutate({}, data)} />}
       {addOpen && addMode === "itunes" && <SongItunesSearch initialOpen disabled={disabled} onSelect={async (song, data) => { data.set("itunesId", song.reference.id); data.set("itunesCountry", song.reference.country); data.set("title", song.reference.title); data.set("artist", song.reference.artist); data.set("clipStart", "0"); data.set("clipLength", "30"); return mutate({}, data); }} />}
       {addOpen && batchOpen && <SongBatchImport tracks={board.document.tracks} disabled={busy || conflict || loading || login} onRunning={setImporting} onPendingChange={setTaskDirty} onSave={data => mutate({}, data)} onCancel={hasPending => { if (!hasPending || window.confirm("收起导入面板？已保存歌曲会保留，待导入文件需重新选择。")) { clearTask(); } }} />}
@@ -334,7 +390,7 @@ export function SongWorkspace({ boardId, view = "library", initialLibraryTab = "
             <input aria-label="曲单新名称" name="title" defaultValue={board.title} maxLength={80} required className="anime-field min-w-0 flex-1" /><AppButton type="submit" disabled={disabled}>保存名称</AppButton>
           </form>}
           <section className="rounded-xl border border-white/10 p-4"><h3 className="mb-2 font-semibold">公开与分享</h3><SongVisibilityActions boardId={boardId} disabled={disabled} value={publicInfo} onChange={setPublicInfo} /></section>
-          {!board.templateId && <SongTemplatePublisher board={board} disabled={disabled || Boolean(editing) || batchOpen || bulkEditing} onPublish={confirmed => auxiliary<TemplatePublishResult>("template", { shareAudioConfirmed: confirmed })} />}
+          {!board.templateId && <SongTemplatePublisher board={board} disabled={disabled || Boolean(editing) || batchOpen || bulkEditing} onPublish={confirmed => save("template", { shareAudioConfirmed: confirmed })} />}
           <div className="border-t border-rose-300/15 pt-4"><p className="mb-2 text-xs text-slate-400">删除会永久移除音乐、对决记录和分享链接。</p><AppButton variant="danger" size="sm" disabled={disabled || Boolean(editing) || batchOpen || bulkEditing} onClick={() => void removeBoard()}>删除曲单</AppButton></div>
         </div>
       </AppCard>}

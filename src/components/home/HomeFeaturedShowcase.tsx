@@ -6,7 +6,7 @@ import { AnimeCover } from "@/components/AnimeCover";
 import { SongCover } from "@/components/anisong/SongCover";
 import { AppBadge } from "@/components/ui/AppBadge";
 import { appButtonClasses } from "@/components/ui/AppButton";
-import { listPools, type PoolSummary } from "@/lib/client-api";
+import { listPools } from "@/lib/client-api";
 import { songRequest } from "@/lib/anisong/client";
 import type { SongTemplateView } from "@/lib/anisong/types";
 
@@ -85,46 +85,44 @@ function PoolCollage({
   );
 }
 
-export function HomeFeaturedShowcase() {
-  const [pools, setPools] = useState<PoolSummary[] | null>(null);
-  const [templates, setTemplates] = useState<SongTemplateView[] | null>(null);
+async function loadPools() {
+  return (await listPools({ view: "public", featured: true })).items;
+}
 
+async function loadTemplates() {
+  const result = await songRequest<{ templates: SongTemplateView[] }>("/api/anisong/templates?page=0");
+  return result.templates.slice(0, 3);
+}
+
+function useShowcase<T>(load: () => Promise<T[]>) {
+  const [attempt, setAttempt] = useState(0);
+  const [items, setItems] = useState<T[] | "failed" | null>(null);
   useEffect(() => {
-    let cancelled = false;
+    let current = true;
+    load().then(
+      data => { if (current) setItems(data); },
+      () => { if (current) setItems("failed"); }
+    );
+    return () => { current = false; };
+  }, [load, attempt]);
 
-    listPools({ view: "public", sort: "COMPARISON_COUNT" })
-      .then((res) => {
-        if (!cancelled) {
-          const filtered = res.items
-            .filter((item) => (item.animeCount ?? 0) >= 2)
-            .sort((a, b) => {
-              const bCmp = b.comparisonCount ?? 0;
-              const aCmp = a.comparisonCount ?? 0;
-              if (bCmp !== aCmp) return bCmp - aCmp;
-              return (b.animeCount ?? 0) - (a.animeCount ?? 0);
-            })
-            .slice(0, 4);
-          setPools(filtered);
-        }
-      })
-      .catch(() => {
-        if (!cancelled) setPools([]);
-      });
+  return { items, retry: () => { setItems(null); setAttempt(value => value + 1); } };
+}
 
-    songRequest<{ templates: SongTemplateView[] }>("/api/anisong/templates?page=0")
-      .then((res) => {
-        if (!cancelled) {
-          setTemplates(res.templates.slice(0, 3));
-        }
-      })
-      .catch(() => {
-        if (!cancelled) setTemplates([]);
-      });
+function Retry({ name, onRetry }: { name: string; onRetry: () => void }) {
+  return (
+    <div role="status" className="mt-4 flex items-center gap-3 text-sm text-zinc-300">
+      {name}加载失败
+      <button type="button" className={appButtonClasses({ size: "sm" })} onClick={onRetry}>
+        重新加载{name}
+      </button>
+    </div>
+  );
+}
 
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+export function HomeFeaturedShowcase() {
+  const { items: pools, retry: retryPools } = useShowcase(loadPools);
+  const { items: templates, retry: retryTemplates } = useShowcase(loadTemplates);
 
   return (
     <div className="mt-12 space-y-12">
@@ -139,7 +137,9 @@ export function HomeFeaturedShowcase() {
           </Link>
         </div>
 
-        {pools === null ? (
+        {pools === "failed" ? (
+          <Retry name="番组" onRetry={retryPools} />
+        ) : pools === null ? (
           <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {[0, 1, 2, 3].map((slot) => (
               <div
@@ -210,7 +210,9 @@ export function HomeFeaturedShowcase() {
           </Link>
         </div>
 
-        {templates === null ? (
+        {templates === "failed" ? (
+          <Retry name="曲单" onRetry={retryTemplates} />
+        ) : templates === null ? (
           <div className="mt-4 grid gap-4 md:grid-cols-3">
             {[0, 1, 2].map((slot) => (
               <div
