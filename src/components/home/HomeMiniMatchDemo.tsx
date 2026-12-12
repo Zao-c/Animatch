@@ -56,7 +56,7 @@ export function HomeMiniMatchDemo() {
   }, [pairIndex, preview]);
 
   function choose(nextChoice: Exclude<Choice, null>) {
-    if (preview === null || preview.pairs.length === 0 || choice !== null) return;
+    if (preview === null || preview.pairs.length === 0 || choice !== null || choiceAdvanceTimerRef.current !== null) return;
     setChoice(nextChoice);
     choiceAdvanceTimerRef.current = window.setTimeout(() => {
       choiceAdvanceTimerRef.current = null;
@@ -204,6 +204,7 @@ function PreviewCard({
           src={anime.imageUrl}
           title={title}
           size="md"
+          loading="eager"
           className="aspect-[3/4] h-auto w-full rounded-none border-0 object-cover"
         />
         <button

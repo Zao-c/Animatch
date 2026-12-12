@@ -549,11 +549,11 @@ function MatchPageContent({ params }: { params: { poolId: string; runId: string 
             </Link>
           {candidateTrigger}
           <AppButton type="button" onClick={handleUndoLast} disabled={interactionBusy} variant="quiet" size="sm">{isUndoing ? "撤回中…" : "撤回上次选择"}</AppButton>
-          <details className="relative">
+          <details>
             <summary className={appButtonClasses({ variant: "quiet", size: "sm", className: "list-none" })}>
               对决设置
             </summary>
-            <div className="absolute right-0 z-20 mt-3 w-72 rounded-2xl border border-white/10 bg-[#111318] p-3">
+            <div className="absolute right-0 top-full z-30 mt-1 w-72 max-w-full rounded-2xl border border-white/10 bg-[#111318] p-3">
               <div className="mb-3 grid grid-cols-2 gap-2">
                 <Stat label="我的稳定度" value={confidenceScore.toFixed(1)} />
                 <Stat label="队列" value={String(queue.length)} />

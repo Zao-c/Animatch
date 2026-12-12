@@ -507,6 +507,7 @@ interface FetchJsonOptions {
   body?: unknown;
   signal?: AbortSignal;
   attempts?: number;
+  timeoutMs?: number;
 }
 
 export class ApiClientError extends Error {
@@ -523,6 +524,28 @@ export async function fetchJson<T>(
   path: string,
   options: FetchJsonOptions = {}
 ): Promise<T> {
+  if (!options.timeoutMs) return requestWithRetries<T>(path, options);
+  const controller = new AbortController();
+  const cancel = () => controller.abort();
+  options.signal?.throwIfAborted();
+  options.signal?.addEventListener("abort", cancel, { once: true });
+  const timer = setTimeout(cancel, options.timeoutMs);
+  try {
+    return await requestWithRetries<T>(path, { ...options, signal: controller.signal });
+  } catch (error) {
+    if (controller.signal.aborted && !options.signal?.aborted) {
+      throw new ApiClientError(options.method === "POST"
+        ? "请求超时，暂时无法确认保存结果，请重试确认。"
+        : "加载超时，请检查网络后重试。", 408);
+    }
+    throw error;
+  } finally {
+    clearTimeout(timer);
+    options.signal?.removeEventListener("abort", cancel);
+  }
+}
+
+async function requestWithRetries<T>(path: string, options: FetchJsonOptions): Promise<T> {
   const method = options.method ?? "GET";
   const maxAttempts = method === "GET" ? Math.max(1, Math.min(3, options.attempts ?? 3)) : 1;
   let lastError: unknown = null;
@@ -677,6 +700,7 @@ export function bulkImportAnime(input: string) {
 
 export function listPools(params: {
   featured?: boolean;
+  signal?: AbortSignal;
   view?: "public" | "mine" | "all";
   q?: string;
   status?: "ACTIVE" | PoolManagementStatus;
@@ -692,11 +716,11 @@ export function listPools(params: {
   if (params.sort) searchParams.set("sort", params.sort);
   const query = searchParams.toString();
 
-  return fetchJson<{ items: PoolSummary[] }>(`/api/pools${query ? `?${query}` : ""}`);
+  return fetchJson<{ items: PoolSummary[] }>(`/api/pools${query ? `?${query}` : ""}`, { signal: params.signal, timeoutMs: 15000 });
 }
 
 export function getDashboard() {
-  return fetchJson<{ miniMatchPreview: MiniMatchPreview }>("/api/dashboard");
+  return fetchJson<{ miniMatchPreview: MiniMatchPreview }>("/api/dashboard", { timeoutMs: 15000 });
 }
 
 export function createPool(data: {
@@ -715,6 +739,7 @@ export function createPool(data: {
 
 export function createDemoPool() {
   return fetchJson<DemoPoolResponse>("/api/demo-pool", {
+    timeoutMs: 15000,
     method: "POST"
   });
 }
@@ -784,7 +809,7 @@ export function restorePool(poolId: string) {
 }
 
 export function getPool(poolId: string) {
-  return fetchJson<PoolDetail>(`/api/pools/${poolId}`);
+  return fetchJson<PoolDetail>(`/api/pools/${poolId}`, { timeoutMs: 20000 });
 }
 
 export function addAnimeToPool(
@@ -1017,6 +1042,7 @@ export function getOrCreateDefaultRun(poolId: string) {
   return fetchJson<{ run: PersonalRun; scoreCount: number }>(
     `/api/pools/${poolId}/runs/default`,
     {
+      timeoutMs: 15000,
       method: "POST"
     }
   );
@@ -1028,7 +1054,7 @@ export function listRuns(poolId: string) {
 
 export function getMatchQueue(poolId: string, runId: string, limit = 8) {
   return fetchJson<MatchQueueResponse>(
-    `/api/pools/${poolId}/runs/${runId}/match-queue?limit=${limit}`
+    `/api/pools/${poolId}/runs/${runId}/match-queue?limit=${limit}`, { timeoutMs: 20000 }
   );
 }
 
@@ -1048,6 +1074,7 @@ export function submitComparison(
   return fetchJson<SubmitComparisonResponse>(
     `/api/pools/${poolId}/runs/${runId}/comparisons`,
     {
+      timeoutMs: 15000,
       method: "POST",
       body: data
     }

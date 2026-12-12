@@ -34,6 +34,13 @@ function CoverImage({ sourceKey, secondarySrc, title, size = "md", fit = "cover"
   const containerRef = useRef<HTMLDivElement>(null), imageRef = useRef<HTMLImageElement>(null);
   const priority = useRef(0);
   const [isNearViewport, setIsNearViewport] = useState(loading === "eager");
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    setSlow(false);
+    if (!isNearViewport || state !== "loading") return;
+    const timer = window.setTimeout(() => setSlow(true), 900);
+    return () => window.clearTimeout(timer);
+  }, [isNearViewport, state, retryToken]);
   const retry = () => { retryCoverSources(candidates); setRetryAttempt(0); setState("loading"); setRetryToken((n) => n + 1); };
 
   useEffect(() => {
@@ -55,7 +62,7 @@ function CoverImage({ sourceKey, secondarySrc, title, size = "md", fit = "cover"
     if (cached) { setImageSrc(cached); setState("loaded"); return; }
     const controller = new AbortController();
     setState("loading");
-    void loadCoverImage(candidates, { signal: controller.signal, priority: loading === "eager" || warm ? 0 : priority.current })
+    void loadCoverImage(candidates, { signal: controller.signal, priority: loading === "eager" ? -1 : warm ? 0 : priority.current })
       .then((source) => { if (!controller.signal.aborted) { setImageSrc(source); setState("loaded"); } })
       .catch(() => { if (!controller.signal.aborted) setState("error"); });
     return () => controller.abort();
@@ -68,7 +75,7 @@ function CoverImage({ sourceKey, secondarySrc, title, size = "md", fit = "cover"
 
   useEffect(() => {
     if (state !== "error" || !isNearViewport || retryAttempt >= 3) return;
-    const timer = window.setTimeout(() => { setRetryAttempt((n) => n + 1); setRetryToken((n) => n + 1); }, 12000 * (retryAttempt + 1));
+    const timer = window.setTimeout(() => { setRetryAttempt((n) => n + 1); setRetryToken((n) => n + 1); }, [10500, 20000, 40000][retryAttempt]);
     return () => window.clearTimeout(timer);
   }, [state, isNearViewport, retryAttempt]);
   useEffect(() => {
@@ -87,7 +94,9 @@ function CoverImage({ sourceKey, secondarySrc, title, size = "md", fit = "cover"
   return (
     <div
       ref={containerRef}
-      onClickCapture={isCoverUnavailable && candidates.length ? () => retry() : undefined}
+      onClickCapture={isCoverUnavailable && candidates.length ? (event) => {
+        if (!event.currentTarget.closest("a, button, label, [role=button]")) retry();
+      } : undefined}
       className={`${SIZE_CLASS[size]} relative overflow-hidden rounded-lg border border-white/10 bg-gradient-to-br from-zinc-800 via-zinc-900 to-zinc-950 ${className}`}
       data-cover-fit={fit}
       data-cover-state={coverState}
@@ -97,24 +106,27 @@ function CoverImage({ sourceKey, secondarySrc, title, size = "md", fit = "cover"
       title={coverState === "empty" ? "暂无封面" : isCoverUnavailable ? "封面暂时不可用，会自动重试，不影响选择作品。" : undefined}
       aria-label={isCoverUnavailable ? `${title}：${coverState === "empty" ? "暂无封面" : "封面暂时不可用"}` : undefined}
     >
-      <div className="absolute inset-0 flex h-full w-full flex-col items-center justify-center gap-1 bg-[#14161b] p-3">
+      <div className="pointer-events-none absolute inset-0 flex h-full w-full flex-col items-center justify-center gap-1 bg-[#14161b] p-3">
         <span className="text-lg font-bold text-zinc-500">
           {title.charAt(0).toUpperCase() || "A"}
         </span>
         {size !== "sm" && (
           <>
             <span className="text-center text-[10px] font-semibold leading-tight text-zinc-400">
-              {coverState === "empty" ? "暂无封面" : isCoverUnavailable ? "封面暂不可用" : ""}
+              {coverState === "empty" ? "暂无封面" : isCoverUnavailable ? "封面暂不可用" : slow ? "封面加载中…" : ""}
             </span>
             <span className="line-clamp-2 text-center text-[10px] font-medium leading-tight text-zinc-500">
-              {coverState === "error" ? "稍后自动重试" : ""}
+              {coverState === "error" && retryAttempt < 3 ? "稍后自动重试" : ""}
             </span>
             <span className="line-clamp-1 text-center text-[10px] font-medium leading-tight text-zinc-600">
-              {isCoverUnavailable ? title : ""}
+              {isCoverUnavailable || slow ? title : ""}
             </span>
           </>
         )}
       </div>
+      {state === "loading" && slow && (
+        <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-0.5 bg-zinc-500 motion-safe:animate-pulse" />
+      )}
       {isCoverUnavailable && size === "sm" ? (
         <span
           className="absolute right-1 top-1 z-20 flex h-4 w-4 items-center justify-center rounded-full border border-amber-200/50 bg-[#0c0d10]/90 text-[10px] font-black leading-none text-amber-100"
@@ -138,7 +150,7 @@ function CoverImage({ sourceKey, secondarySrc, title, size = "md", fit = "cover"
           data-export-secondary-src={secondarySrc ?? undefined}
           data-export-fallback-srcs={JSON.stringify(candidates)}
           data-cover-candidate-index={candidateIndex}
-          className={`relative z-10 h-full w-full ${imageFitClass} transition-opacity duration-300 ${
+          className={`relative z-10 h-full w-full ${imageFitClass} transition-opacity duration-150 motion-reduce:transition-none ${
             state === "loaded" ? "opacity-100" : "opacity-0"
           }`}
           onLoad={() => setState("loaded")}

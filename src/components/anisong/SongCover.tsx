@@ -1,6 +1,6 @@
 "use client";
 /* eslint-disable @next/next/no-img-element -- Saved and blob covers may be user-provided. */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { songCoverCandidates } from "@/lib/anisong/cover-quality";
 
 type Props = { src?: string | null; title: string; className?: string; eager?: boolean; variant?: "thumbnail" | "hero" };
@@ -13,11 +13,19 @@ function SongCoverImage({ src, title, className = "", eager = false, variant = "
   const [naturalSize, setNaturalSize] = useState<{ width: number; height: number } | null>(null);
   const source = candidates[failedIndex] ?? null;
   const hero = variant === "hero";
+  useEffect(() => {
+    // Native lazy thumbnails may be offscreen. Only start a clock for hero art.
+    if (!hero || !eager || !source || naturalSize) return;
+    const timer = window.setTimeout(() => {
+      setFailedIndex(index => index === failedIndex ? index + 1 : index);
+    }, candidates.length > failedIndex + 1 ? 2800 : 10000);
+    return () => window.clearTimeout(timer);
+  }, [hero, eager, source, naturalSize, candidates.length, failedIndex]);
   const lowRes = hero && naturalSize !== null && Math.min(naturalSize.width, naturalSize.height) < 320;
   return <div className={"relative shrink-0 overflow-hidden rounded-xl border border-white/10 " + (hero ? "flex h-full w-full items-center justify-center bg-[#0c0d10]" : "aspect-square bg-gradient-to-br from-zinc-800 via-[#14161b] to-[#0c0d10]") + " " + className}>
-    {source ? <img src={source} alt={title + " 封面"} loading={eager ? "eager" : "lazy"} decoding="async" referrerPolicy="no-referrer"
+    {source ? <img key={source} src={source} alt={title + " 封面"} loading={eager ? "eager" : "lazy"} decoding="async" referrerPolicy="no-referrer"
       onLoad={event => setNaturalSize({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })}
-      onError={() => { setFailedIndex(index => index + 1); setNaturalSize(null); }}
+      onError={() => { setFailedIndex(index => index === failedIndex ? index + 1 : index); setNaturalSize(null); }}
       style={hero && naturalSize ? {
         maxWidth: `min(100%, ${Math.max(96, Math.round(naturalSize.width * 1.25))}px)`,
         maxHeight: `min(100%, ${Math.max(96, Math.round(naturalSize.height * 1.25))}px)`
