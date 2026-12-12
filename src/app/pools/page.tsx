@@ -76,20 +76,27 @@ function PoolsPageContent() {
   const [editTags, setEditTags] = useState("");
   const [isLoading, setIsLoading] = useState(true);
   const [isMutating, setIsMutating] = useState(false);
+  const [openingTarget, setOpeningTarget] = useState<"match" | "tier">("match");
   const [openingPoolId, setOpeningPoolId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const listRequest = useRef<AbortController | null>(null);
   const latestRequestRef = useRef(0);
+  const pendingParams = useRef(searchParams.toString());
   const lastUrlQueryRef = useRef(searchParams.get("q") ?? "");
 
   const loadPools = useCallback(async () => {
     const requestId = latestRequestRef.current + 1;
     latestRequestRef.current = requestId;
+    listRequest.current?.abort();
+    const request = new AbortController();
+    listRequest.current = request;
     setIsLoading(true);
     setError(null);
 
     try {
       const data = await listPools({
+        signal: request.signal,
         view: view === "DEFAULT" ? undefined : view.toLowerCase() as "mine" | "public" | "all",
         q: appliedQuery || undefined,
         status: filter === "ALL" ? undefined : filter,
@@ -101,6 +108,7 @@ function PoolsPageContent() {
       }
     } catch (reason) {
       if (requestId === latestRequestRef.current) {
+        setPools([]);
         setError(reason instanceof Error ? reason.message : "加载番组失败");
       }
     } finally {
@@ -111,10 +119,16 @@ function PoolsPageContent() {
   }, [appliedQuery, filter, sort, view]);
 
   useEffect(() => {
+    setPools([]);
     void loadPools();
+    return () => {
+      latestRequestRef.current++;
+      listRequest.current?.abort();
+    };
   }, [loadPools]);
 
   useEffect(() => {
+    pendingParams.current = searchParams.toString();
     const urlQuery = searchParams.get("q") ?? "";
     // Sorting or filtering must not discard text that has not been searched yet.
     // Browser back/forward and new search URLs still update the visible input.
@@ -129,12 +143,13 @@ function PoolsPageContent() {
   }, [searchParams]);
 
   function updateListParams(changes: Record<string, string | undefined>) {
-    const nextParams = new URLSearchParams(searchParams.toString());
+    const nextParams = new URLSearchParams(pendingParams.current);
     for (const [key, value] of Object.entries(changes)) {
       if (value) nextParams.set(key, value);
       else nextParams.delete(key);
     }
     const nextQuery = nextParams.toString();
+    pendingParams.current = nextQuery;
     router.replace(`/pools${nextQuery ? `?${nextQuery}` : ""}`, { scroll: false });
   }
 
@@ -258,6 +273,7 @@ function PoolsPageContent() {
     }
 
     setIsMutating(true);
+    setOpeningTarget(target);
     setOpeningPoolId(pool.id);
     setError(null);
     setNotice(null);
@@ -328,7 +344,7 @@ function PoolsPageContent() {
             aria-label="搜索番组名称或描述"
             className="anime-field"
           />
-          <AppButton type="submit" variant="ghost" disabled={isLoading}>
+          <AppButton type="submit" variant="ghost" disabled={isLoading && query.trim() === appliedQuery}>
             搜索
           </AppButton>
           <details className="col-span-2">
@@ -460,7 +476,8 @@ function PoolsPageContent() {
               editVisibility={editVisibility}
               editTags={editTags}
               isMutating={isMutating || isLoading}
-              isOpening={openingPoolId === pool.id}
+              openingTier={openingPoolId === pool.id && openingTarget === "tier"}
+              isOpening={openingPoolId === pool.id && openingTarget === "match"}
               onBeginEdit={() => beginEdit(pool)}
               onCancelEdit={() => setEditingPoolId(null)}
               onSave={() => handleSave(pool.id)}
@@ -497,6 +514,7 @@ function PoolCard({
   editVisibility,
   editTags,
   isMutating,
+  openingTier,
   isOpening,
   onBeginEdit,
   onCancelEdit,
@@ -518,6 +536,7 @@ function PoolCard({
   editVisibility: PoolVisibilityValue;
   editTags: string;
   isMutating: boolean;
+  openingTier: boolean;
   isOpening: boolean;
   onBeginEdit: () => void;
   onCancelEdit: () => void;
@@ -727,7 +746,7 @@ function PoolCard({
                 size="md"
                 className="shrink-0 whitespace-nowrap px-2 text-xs sm:px-3"
               >
-                {tierEntry.label}
+                {openingTier ? "正在创建…" : tierEntry.label}
               </AppButton>
             ) : tierEntry.kind !== "none" ? (
               <Link

@@ -23,25 +23,30 @@ const CACHE_CONTROL = "public, max-age=86400, stale-while-revalidate=604800";
 
 // Coalesce repeated requests for the same source and bound Sharp CPU usage.
 const inflight = new Map<string, Promise<Buffer>>();
-const queue: Array<() => void> = [];
-let activeTransforms = 0;
-
-async function withTransformSlot<T>(job: () => Promise<T>): Promise<T> {
-  if (activeTransforms >= 2) {
-    if (queue.length >= 250) throw new Error("Thumbnail queue is full");
-    // The previous worker transfers its occupied slot to this waiter.
-    await new Promise<void>((resolve) => queue.push(resolve));
-  } else {
-    activeTransforms++;
-  }
-  try {
-    return await job();
-  } finally {
-    const next = queue.shift();
-    if (next) next();
-    else activeTransforms--;
-  }
+function createLimiter(limit: number, maxWaiting: number) {
+  const waiting: Array<() => void> = [];
+  let active = 0;
+  return async function run<T>(job: () => Promise<T>): Promise<T> {
+    if (active >= limit) {
+      if (waiting.length >= maxWaiting) throw new Error("Thumbnail queue is full");
+      await new Promise<void>(resolve => waiting.push(resolve));
+    } else {
+      active++;
+    }
+    try {
+      return await job();
+    } finally {
+      const next = waiting.shift();
+      if (next) next();
+      else active--;
+    }
+  };
 }
+
+// Bound remote buffers as well as CPU. A stalled upstream must never hold
+// a Sharp worker or block a thumbnail generated from a local upload.
+const withRemoteSlot = createLimiter(4, 96);
+const withTransformSlot = createLimiter(2, 250);
 
 function imageResponse(buffer: Buffer) {
   const body = buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength) as ArrayBuffer;
@@ -82,12 +87,12 @@ async function buildAndCache(key: string, src: string, variant: SmartCoverVarian
   const cached = await readCachedSmartCover(filePath);
   if (cached !== null) return cached;
 
-  return withTransformSlot(async () => {
+  const transform = (remoteInput?: Buffer) => withTransformSlot(async () => {
     // Another request may have finished while this one was queued.
     const cachedAfterQueue = await readCachedSmartCover(filePath);
     if (cachedAfterQueue !== null) return cachedAfterQueue;
 
-    const input = await loadSource(src, request);
+    const input = remoteInput ?? await loadSource(src, request);
     const result = await generateSmartCover(input, variant);
     await mkdir(path.dirname(filePath), { recursive: true });
     const temporaryPath = `${filePath}.${randomUUID()}.tmp`;
@@ -100,6 +105,8 @@ async function buildAndCache(key: string, src: string, variant: SmartCoverVarian
     }
     return result;
   });
+  if (localUploadPublicPathToFilePath(src) !== null) return transform();
+  return withRemoteSlot(async () => transform(await loadSource(src, request)));
 }
 
 export async function GET(request: Request) {

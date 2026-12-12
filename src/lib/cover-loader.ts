@@ -7,8 +7,8 @@ const abortError = () => new DOMException("Aborted", "AbortError");
 export class CoverRequestQueue {
   private active = { local: 0, remote: 0 };
   private waiting: Task[] = [];
-  constructor(private createImage: () => HTMLImageElement = () => new Image(), private limits = { local: 4, remote: 12 }) {}
-  load(source: string, { signal, priority = 0, timeoutMs = 10000 }: Options): Promise<string> {
+  constructor(private createImage: () => HTMLImageElement = () => new Image(), private limits = { local: 2, remote: 4 }) {}
+  load(source: string, { signal, priority = 0, timeoutMs = 6000 }: Options): Promise<string> {
     if (signal.aborted) return Promise.reject(abortError());
     const lane: Lane = source.startsWith("/") ? "local" : "remote";
     return new Promise((resolve, reject) => {
@@ -27,7 +27,7 @@ export class CoverRequestQueue {
         active = true; this.active[lane]++;
         try {
           image = this.createImage(); image.referrerPolicy = "no-referrer"; image.decoding = "async";
-          image.setAttribute("fetchpriority", priority > 0 ? "low" : "auto");
+          image.setAttribute("fetchpriority", task.priority > 0 ? "low" : task.priority < 0 ? "high" : "auto");
           image.onload = () => finish(image!.naturalWidth > 0 ? undefined : new Error("Invalid image"));
           image.onerror = () => finish(new Error("Image unavailable"));
           timer = setTimeout(() => finish(new Error("Image timeout")), timeoutMs);
@@ -46,7 +46,11 @@ export class CoverRequestQueue {
   private pump() {
     this.waiting.sort((a, b) => a.priority - b.priority);
     for (;;) {
-      const index = this.waiting.findIndex((task) => this.active[task.lane] < this.limits[task.lane]);
+      // Never let speculative work occupy every slot before a visible request.
+      const index = this.waiting.findIndex(({ priority, lane }) => {
+        const limit = this.limits[lane];
+        return this.active[lane] < (priority > 0 ? Math.max(1, limit - 1) : limit);
+      });
       if (index < 0) return;
       this.waiting.splice(index, 1)[0].start();
     }
@@ -75,32 +79,68 @@ export function retryCoverSources(sources: readonly string[]) {
   successful.delete(keyFor(sources));
   for (const source of sources) failures.delete(source);
 }
-function delay(ms: number, signal: AbortSignal) {
-  if (signal.aborted) return Promise.reject(abortError());
-  if (!ms) return Promise.resolve();
-  return new Promise<void>((resolve, reject) => {
-    const abort = () => { clearTimeout(timer); reject(abortError()); };
-    const timer = setTimeout(() => { signal.removeEventListener("abort", abort); resolve(); }, ms);
-    signal.addEventListener("abort", abort, { once: true });
-  });
-}
+// Start a second request only if the first stalls. Definite failures advance
+// immediately. A long list of alternative URLs never consumes the entire queue.
 async function deliver(sources: readonly string[], signal: AbortSignal, priority: { value: number }) {
-  const candidates = sources.filter((source) => (failures.get(source) ?? 0) <= Date.now());
-  if (!candidates.length) throw new Error("Images temporarily unavailable");
-  const controller = new AbortController(), abort = () => controller.abort();
-  signal.addEventListener("abort", abort, { once: true }); if (signal.aborted) abort();
-  const deadline = setTimeout(abort, 24000);
+  const pending = [...new Set(sources)].filter(source => (failures.get(source) ?? 0) <= Date.now());
+  if (!pending.length) throw new Error("Images temporarily unavailable");
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  signal.addEventListener("abort", abort, { once: true });
+  const deadline = setTimeout(abort, 12000);
+  let hedge: ReturnType<typeof setTimeout> | undefined;
   try {
-    // A newly generated artwork derivative needs a longer head start:
-    // otherwise the original source wins the hedge and Match looks unchanged.
-    // Other covers retain the fast 800ms fallback behavior.
-    const fallbackStaggerMs = sources[0]?.startsWith("/api/cover-thumbnail?") ? 2500 : 800;
-    return await Promise.any(candidates.map(async (source, index) => {
-      await delay(index * fallbackStaggerMs, controller.signal);
-      try { return await queue.load(source, { signal: controller.signal, priority: priority.value }); }
-      catch (error) { if (!controller.signal.aborted) boundedSet(failures, source, Date.now() + 10000); throw error; }
-    }));
-  } finally { clearTimeout(deadline); controller.abort(); signal.removeEventListener("abort", abort); }
+    return await new Promise<string>((resolve, reject) => {
+      let active = 0;
+      let done = false;
+      const stop = () => { done = true; reject(abortError()); };
+      controller.signal.addEventListener("abort", stop, { once: true });
+      if (signal.aborted) return stop();
+
+      function start(index = 0) {
+        if (done || !pending.length) return;
+        const [source] = pending.splice(index, 1);
+        active++;
+        // A pair of stalled generated thumbnails can otherwise occupy both
+        // local slots while their original files are waiting behind them.
+        const localBackup = source.startsWith("/api/cover-thumbnail?") &&
+          pending.length > 0 && pending.every(url => url.startsWith("/"));
+        queue.load(source, {
+          signal: controller.signal,
+          priority: priority.value,
+          timeoutMs: localBackup ? 2400 : 6000
+        }).then(
+          value => {
+            if (done) return;
+            done = true;
+            resolve(value);
+          },
+          error => {
+            if (done) return;
+            active--;
+            boundedSet(failures, source, Date.now() + 10000);
+            if (pending.length) start();
+            else if (!active) reject(error);
+          }
+        );
+
+        if (active === 1 && pending.length) {
+          clearTimeout(hedge);
+          hedge = setTimeout(() => {
+            // A second proxy request cannot help if both local slots are busy.
+            const alternate = pending.findIndex(url => url.startsWith("/") !== source.startsWith("/"));
+            start(Math.max(0, alternate));
+          }, source.startsWith("/api/cover-thumbnail?") ? 1400 : 500);
+        }
+      }
+      start();
+    });
+  } finally {
+    clearTimeout(hedge);
+    clearTimeout(deadline);
+    controller.abort();
+    signal.removeEventListener("abort", abort);
+  }
 }
 export async function loadCoverImage(sources: readonly string[], { signal, priority = 0 }: Options): Promise<string> {
   if (signal.aborted) throw abortError();

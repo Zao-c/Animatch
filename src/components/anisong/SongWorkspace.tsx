@@ -239,7 +239,7 @@ function BoardWorkspace({ boardId, view = "library", initialLibraryTab = "wall" 
     function keyboard(e: KeyboardEvent) {
       if (view !== "match" || !pair || busy || conflict || loading || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
       const target = e.target as HTMLElement;
-      if (target.closest("input, textarea, select, button, a, summary, [contenteditable]:not([contenteditable=false])")) return;
+      if (!(target instanceof Element) || target.closest("input, textarea, select, button, a, summary, [role=dialog], [contenteditable]:not([contenteditable=false])")) return;
       const result = ({ ArrowLeft: "LEFT_WIN", ArrowRight: "RIGHT_WIN", ArrowUp: "DRAW", ArrowDown: "SKIP", "1": "LEFT_WIN", "2": "RIGHT_WIN", "3": "DRAW", "4": "SKIP" } as Record<string, SongDecision>)[e.key];
       if (result) { e.preventDefault(); vote(result); }
     }
@@ -273,7 +273,7 @@ function BoardWorkspace({ boardId, view = "library", initialLibraryTab = "wall" 
         <Link href={"/anisong/" + boardId + "/tier"} className="inline-flex min-h-9 items-center rounded-xl border border-white/10 bg-white/5 px-3 text-xs font-semibold text-slate-200 hover:bg-white/10">查看 Tier</Link>
         <Link href={"/anisong/" + boardId + "?tab=range"} className="inline-flex min-h-9 items-center rounded-xl border border-indigo-300/30 px-3 text-xs font-semibold text-indigo-100 hover:bg-white/5">本轮对决范围</Link>
         <AppButton variant="quiet" size="sm" disabled={disabled || !board.document.events.length} onClick={() => void mutate({ action: "undo" })}>撤回上次选择</AppButton>
-        <details className="relative"><summary className="flex min-h-9 cursor-pointer items-center px-3 text-xs font-semibold text-slate-300">对决设置</summary><div className="absolute right-0 z-30 mt-3 w-[min(20rem,calc(100vw-2rem))] rounded-2xl border border-white/10 bg-[#0c0d10] p-3 shadow-xl"><SongPlaybackPreferences /><p className="mt-3 text-xs leading-6 text-slate-400">Q / E 试听或暂停左右歌曲，切换试听会自动暂停另一首。← / → 选择，↑ 平局，↓ 跳过；也支持 1 / 2 / 3 / 4。</p></div></details>
+        <details><summary className="flex min-h-11 cursor-pointer items-center px-3 text-xs font-semibold text-slate-300">对决设置</summary><div className="absolute right-0 top-full z-30 mt-1 max-h-[65dvh] w-80 max-w-full overflow-y-auto overscroll-contain rounded-2xl border border-white/10 bg-[#0c0d10] p-3 shadow-xl"><SongPlaybackPreferences /><p className="mt-3 text-xs leading-6 text-slate-400">Q / E 试听或暂停左右歌曲，切换试听会自动暂停另一首。← / → 选择，↑ 平局，↓ 跳过；也支持 1 / 2 / 3 / 4。</p></div></details>
       </>}
     ><p className="mt-1.5 min-h-5 text-xs text-slate-500">{board.document.matchMode === "quick" ? "快速分档 · 可随时查看初稿" : ranking?.progress.stageLabel} · 有效 {ranking?.progress.effectiveComparisons} 场</p></MatchHeading> : view === "tier" ? <header><div className="flex flex-wrap items-center justify-between gap-3"><span className="rounded-full border border-amber-200/30 bg-amber-200/10 px-2.5 py-1 text-xs font-semibold text-amber-100">我的 Tier List</span><span role="status" className="text-xs text-slate-400">{busy ? "正在处理…" : conflict ? "请重新载入确认进度" : notice || "进度已保存"}</span></div><h1 className="mt-3 break-words text-3xl font-black tracking-tight text-white sm:text-4xl">{board.title}</h1></header> : <header className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(360px,540px)]">
       <div className="min-w-0">

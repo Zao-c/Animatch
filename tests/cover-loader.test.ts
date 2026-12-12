@@ -129,3 +129,53 @@ describe("cover failover", () => {
     second.abort();
   });
 });
+
+it("advances immediately on a definite thumbnail failure without waiting for the hedge", async () => {
+  vi.useFakeTimers();
+  const started: string[] = [];
+  vi.stubGlobal("Image", class extends ControlledImage {
+    set src(value: string) {
+      if (!value) return;
+      started.push(value);
+      if (value === "/working") this.onload?.();
+      else this.onerror?.();
+    }
+  });
+  const sources = ["/api/cover-thumbnail?broken", "/bad", "/working"];
+  await expect(loadCoverImage(sources, { signal: new AbortController().signal })).resolves.toBe("/working");
+  expect(started).toEqual(sources);
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it("keeps a slot for visible artwork during prefetch", async () => {
+  const images: ControlledImage[] = [];
+  const queue = new CoverRequestQueue(() => {
+    const img = new ControlledImage();
+    images.push(img);
+    return img as unknown as HTMLImageElement;
+  });
+  const cancel = new AbortController();
+  const tasks = Promise.allSettled([2, 2, 0].map((priority, i) =>
+    queue.load("/item" + i, { priority, signal: cancel.signal })));
+  expect(images.map(img => img.src)).toEqual(["/item0", "/item2"]);
+  cancel.abort();
+  await tasks;
+});
+
+it("races a different delivery path while other proxies hang and releases the loser", async () => {
+  vi.useFakeTimers();
+  const started: string[] = [];
+  vi.stubGlobal("Image", class extends ControlledImage {
+    set src(value: string) {
+      if (!value) return;
+      started.push(value);
+      if (value.startsWith("https:")) this.onload?.();
+    }
+  });
+  const direct = "https://lain.bgm.tv/demo.jpg";
+  const result = loadCoverImage(["/slow1", "/slow2", direct], { signal: new AbortController().signal });
+  await vi.advanceTimersByTimeAsync(501);
+  await expect(result).resolves.toBe(direct);
+  expect(started).toEqual(["/slow1", direct]);
+  expect(coverLoaderStats().active).toEqual({ local: 0, remote: 0 });
+});

@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import Link from "next/link";
 import { AnimeCover } from "./AnimeCover";
 import { MatchCardFrame } from "./MatchCardFrame";
@@ -16,17 +16,45 @@ export function MatchHeading({ mode, title, context, backHref, description, tool
   mode: MatchMode; title: string; context?: ReactNode; backHref: string;
   description: string; tools?: ReactNode; children?: ReactNode;
 }) {
-  return <header className="mb-1.5 border-b border-white/[0.08] pb-1.5 sm:mb-2 sm:pb-2">
-    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-      <div className="flex min-w-0 flex-1 items-center gap-2 text-xs">
-        <span className={`hidden rounded-full border px-2.5 py-1 font-semibold sm:inline-flex ${mode === "season" ? "border-amber-400/25 bg-amber-400/10 text-amber-200" : "border-white/15 bg-white/[0.06] text-zinc-200"}`}>{mode === "season" ? "赛季投票" : mode === "music" ? "音乐对决" : "个人自由对决"}</span>
-        <h1 className="max-w-full truncate text-sm font-bold text-white sm:max-w-md sm:text-lg" title={title}>{title}</h1>
-        <span className="hidden sm:inline">{context}</span>
+  const toolbar = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const menus = toolbar.current;
+    if (!menus) return;
+    const openMenus = () => menus.querySelectorAll<HTMLDetailsElement>(":scope > details[open]");
+    const closeOutside = (event: Event) => {
+      const target = event.target;
+      if (!(target instanceof Node)) return;
+      openMenus().forEach(menu => {
+        if (!menu.contains(target)) menu.open = false;
+      });
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      openMenus().forEach(menu => {
+        menu.open = false;
+        menu.querySelector("summary")?.focus();
+      });
+    };
+    document.addEventListener("pointerdown", closeOutside);
+    document.addEventListener("focusin", closeOutside);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", closeOutside);
+      document.removeEventListener("focusin", closeOutside);
+      document.removeEventListener("keydown", escape);
+    };
+  }, []);
+  return <header className="mb-2 border-b border-white/[0.08] pb-2">
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+      <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs">
+        <span className={`rounded-full border px-2.5 py-1 font-semibold ${mode === "season" ? "border-amber-400/25 bg-amber-400/10 text-amber-200" : "border-white/15 bg-white/[0.06] text-zinc-200"}`}>{mode === "season" ? "赛季投票" : mode === "music" ? "音乐对决" : "个人自由对决"}</span>
+        <h1 className="max-w-full truncate text-base font-bold text-white sm:max-w-md sm:text-lg" title={title}>{title}</h1>
+        {context}
       </div>
-      <div className="flex shrink-0 flex-wrap items-center gap-1.5 sm:gap-2">
+      <div ref={toolbar} className="relative flex min-w-0 max-w-full flex-wrap items-center gap-2">
       {tools}
-      <Link className="hidden min-h-11 items-center px-2 text-sm text-zinc-300 hover:text-white sm:inline-flex" href={backHref}>{mode === "season" ? "返回赛季" : mode === "music" ? "返回曲单" : "返回番组"} →</Link>
-      <details className="relative hidden sm:block"><summary className="flex min-h-11 cursor-pointer items-center text-xs text-zinc-400 hover:text-zinc-200">玩法说明</summary><p className="absolute right-0 z-30 w-64 rounded-xl border border-white/10 bg-[#181b21] p-3 text-sm leading-6 text-zinc-200 shadow-xl">{description}</p></details>
+      <Link className="inline-flex min-h-11 items-center px-2 text-sm text-zinc-300 hover:text-white" href={backHref}>{mode === "season" ? "返回赛季" : mode === "music" ? "返回曲单" : "返回番组"} →</Link>
+      <details><summary className="flex min-h-11 cursor-pointer items-center text-xs text-zinc-400 hover:text-zinc-200">玩法说明</summary><p className="absolute right-0 top-full z-30 mt-1 w-64 max-w-full rounded-xl border border-white/10 bg-[#181b21] p-3 text-sm leading-6 text-zinc-200 shadow-xl">{description}</p></details>
       </div>
     </div>
     {children}
@@ -48,7 +76,7 @@ export function MatchChoiceCard({ title, src, secondarySrc, fallbackSrcs, animeI
 }) {
   return <MatchCardFrame title={title} side={side} disabled={disabled} onPick={onPick} actionLabel={actionLabel} mode={mode} highlighted={highlighted} className={className}
     artwork={<AnimeCover src={src} secondarySrc={secondarySrc} fallbackSrcs={fallbackSrcs} animeId={animeId} title={title} size="lg" fit={fit} loading="eager" warm className="!h-full !max-h-none !aspect-auto rounded-none border-0" />}
-    afterAction={<details className="relative text-xs text-zinc-400"><summary className="flex min-h-9 cursor-pointer items-center justify-center hover:text-zinc-200">作品详情</summary><div className="absolute inset-x-0 top-full z-20 rounded-xl border border-white/15 bg-[#181b21] p-3 text-sm leading-6 text-zinc-200 shadow-xl"><p className="mb-2 font-semibold text-white">{title}</p>{details}</div></details>}
+    afterAction={<details className="relative text-xs text-zinc-400"><summary className="flex min-h-11 cursor-pointer items-center justify-center hover:text-zinc-200">作品详情</summary><div className="mt-1 break-words rounded-xl border border-white/15 bg-[#181b21] p-3 text-sm leading-6 text-zinc-200"><p className="mb-2 font-semibold text-white">{title}</p>{details}</div></details>}
   />;
 }
 

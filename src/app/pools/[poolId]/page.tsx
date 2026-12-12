@@ -1083,15 +1083,18 @@ export default function PoolDetailPage({ params }: { params: { poolId: string } 
     }
   }
 
+  const [entering, setEntering] = useState<"match" | "tier" | null>(null);
   async function enterRun(target: "match" | "tier") {
-    if (archived()) return;
+    if (archived() || isMutating) return;
     clearMessage();
+    setEntering(target);
     setIsMutating(true);
 
     try {
       const result = await getOrCreateDefaultRun(params.poolId);
       router.push(`/pools/${params.poolId}/runs/${result.run.id}/${target}`);
     } catch (reason) {
+      setEntering(null);
       setError(reason instanceof Error ? reason.message : "创建默认榜单失败");
       setIsMutating(false);
     }
@@ -1230,7 +1233,7 @@ export default function PoolDetailPage({ params }: { params: { poolId: string } 
                   className="w-full"
                   size="lg"
                 >
-                  {canPromptLoginToBattle ? "登录后自由对决" : "个人自由对决"}
+                  {entering === "match" ? "正在准备对决…" : canPromptLoginToBattle ? "登录后自由对决" : "个人自由对决"}
                 </AppButton>
               </>
             ) : (
@@ -1243,7 +1246,7 @@ export default function PoolDetailPage({ params }: { params: { poolId: string } 
                 className="w-full"
                 size="lg"
               >
-                {canPromptLoginToMatch
+                {entering === "match" ? "正在准备对决…" : canPromptLoginToMatch
                   ? "登录后开始个人对决"
                   : canManagePool
                     ? "开始对决"
@@ -1261,7 +1264,7 @@ export default function PoolDetailPage({ params }: { params: { poolId: string } 
               disabled={isMutating || (isArchived && latestRun === undefined)}
               variant="secondary"
             >
-              查看对决榜单
+              {entering === "tier" ? "正在打开榜单…" : "查看对决榜单"}
             </AppButton>
             <Link href={`/pools/${params.poolId}/tier-maker`} className={appButtonClasses({ variant: "secondary" })}>直接制作 Tier List</Link>
             <details className="sm:col-span-2 border-t border-anime-border pt-1">
