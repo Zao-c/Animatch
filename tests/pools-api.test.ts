@@ -856,3 +856,27 @@ describe("pools API management", () => {
   });
 });
 
+
+it("retains archive criteria when searching by name", async () => {
+  mockedCustomPool.findMany.mockResolvedValue([]);
+  await LIST_POOLS(new Request("http://test.local/api/pools?status=ARCHIVED&q=abc"));
+  expect(mockedCustomPool.findMany.mock.lastCall?.[0]?.where?.AND).toEqual([
+    { OR: [{ status: "ARCHIVED" }, { deletedAt: { not: null } }] },
+    { OR: [
+      { name: { contains: "abc", mode: "insensitive" } },
+      { description: { contains: "abc", mode: "insensitive" } }
+    ] }
+  ]);
+});
+
+it("hydrates only the four highest ranked playable public pools", async () => {
+  mockedCustomPool.findMany.mockResolvedValueOnce([1, 3, 2, 6, 7, 4].map((size, index) =>
+    pool({ id: String(index), _count: { poolAnime: size, poolComparisons: index < 3 ? 10 : 4 } })
+  )).mockResolvedValueOnce([]);
+  const response = await LIST_POOLS(new Request("http://test.local/api/pools?view=public&featured=1"));
+  expect(response.status).toBe(200);
+  expect(mockedCustomPool.findMany.mock.lastCall?.[0]?.where).toMatchObject({
+    id: { in: ["1", "2", "4", "3"] }, visibility: "PUBLIC", deletedAt: null,
+    status: { not: "ARCHIVED" }
+  });
+});

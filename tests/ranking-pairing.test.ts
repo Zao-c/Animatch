@@ -153,3 +153,38 @@ describe("ranking pairing v2", () => {
     expect(makeUnorderedPairKey("A", "B")).toBe(makeUnorderedPairKey("B", "A"));
   });
 });
+
+it("matches exhaustive scoring including ties, seeded jitter and all-recent fallback", () => {
+  const entries = ["c", "b", "a", "e", "d"].map((animeId, i) =>
+    score({ animeId, compareCount: i, eloScore: 1500 - i, manualLocked: i === 3 })
+  );
+  const rankedScores = entries.map((item, rankIndex) => ({
+    ...item, rankIndex, percentile: (rankIndex + 0.5) / entries.length
+  }));
+  const compared = new Set(["a:b", "c:d"]);
+  const keys = rankedScores.flatMap((a, i) => rankedScores.slice(i + 1)
+    .map(b => makeUnorderedPairKey(a.animeId, b.animeId)));
+  for (const stage of ["EMPTY", "DRAFTING", "DRAFT_READY", "RELIABLE", "HIGH_CONFIDENCE"] as const) {
+    for (const recent of [new Set(keys), new Set(keys.slice(0, 3)), new Set<string>()]) {
+      let calls = 0;
+      const random = () => (++calls * 7 % 11) / 11;
+      const candidates = rankedScores.flatMap((a, i) => rankedScores.slice(i + 1).map(b => {
+        const key = makeUnorderedPairKey(a.animeId, b.animeId);
+        const candidate = scorePairCandidate({ a, b, rankedScores, stage, random,
+          hasCompared: compared.has(key), isRecentPair: recent.has(key) });
+        return { key, candidate };
+      }));
+      const eligible = candidates.filter(({ key }) => !recent.has(key));
+      const best = (eligible.length ? eligible : candidates).sort((a, b) =>
+        b.candidate.total - a.candidate.total || a.key.localeCompare(b.key)
+      )[0].candidate;
+      calls = 0;
+      const chosen = pickNextPair(entries, compared, recent, { stage, random });
+      expect(calls).toBe(keys.length);
+      expect(chosen).toMatchObject({
+        leftAnimeId: best.leftAnimeId, rightAnimeId: best.rightAnimeId,
+        selectedPairDebug: { total: best.total, reasons: best.reasons }
+      });
+    }
+  }
+});

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChangeEvent, DragEvent, FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimeDiscoveryPanel } from "@/components/AnimeDiscoveryPanel";
+import { TierMakerSelection } from "@/components/pools/TierMakerSelection";
 import { AnimeCover } from "@/components/AnimeCover";
 import { CommunityAverageTierList } from "@/components/CommunityAverageTierList";
 import { TasteRivalryCard } from "@/components/TasteRivalryCard";
@@ -205,7 +206,6 @@ export default function PoolDetailPage({ params }: { params: { poolId: string } 
   const [tiermakerPreviewLoading, setTiermakerPreviewLoading] = useState(false);
   const [tiermakerPreviewError, setTiermakerPreviewError] = useState<string | null>(null);
   const [tiermakerSelectedIndexes, setTiermakerSelectedIndexes] = useState<Set<number>>(new Set());
-  const [tiermakerShowAll, setTiermakerShowAll] = useState(false);
   const [tiermakerImporting, setTiermakerImporting] = useState(false);
   const [tiermakerImportResult, setTiermakerImportResult] = useState<string | null>(null);
 
@@ -726,7 +726,6 @@ export default function PoolDetailPage({ params }: { params: { poolId: string } 
       const data = await previewTierMakerTemplate(tiermakerUrl);
       setTiermakerPreview(data);
       setTiermakerSelectedIndexes(new Set(data.items.map((item) => item.sourceIndex)));
-      setTiermakerShowAll(false);
     } catch (reason) {
       const message = reason instanceof Error ? reason.message : "解析失败";
       setTiermakerPreviewError(formatTierMakerAutoParseError(message));
@@ -787,28 +786,6 @@ export default function PoolDetailPage({ params }: { params: { poolId: string } 
       items
     });
     setTiermakerSelectedIndexes(new Set(items.map((item) => item.sourceIndex)));
-    setTiermakerShowAll(false);
-  }
-
-  function toggleTiermakerItem(sourceIndex: number) {
-    setTiermakerSelectedIndexes((current) => {
-      const next = new Set(current);
-      if (next.has(sourceIndex)) {
-        next.delete(sourceIndex);
-      } else {
-        next.add(sourceIndex);
-      }
-      return next;
-    });
-  }
-
-  function selectAllTiermakerItems() {
-    if (tiermakerPreview === null) return;
-    setTiermakerSelectedIndexes(new Set(tiermakerPreview.items.map((item) => item.sourceIndex)));
-  }
-
-  function deselectAllTiermakerItems() {
-    setTiermakerSelectedIndexes(new Set());
   }
 
   async function handleTiermakerImport() {
@@ -2077,104 +2054,16 @@ export default function PoolDetailPage({ params }: { params: { poolId: string } 
                   ) : null}
 
                   {tiermakerPreview !== null ? (
-                    <div className="space-y-3">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div>
-                          <p className="text-sm font-semibold text-white">{tiermakerPreview.title}</p>
-                          <p className="text-xs text-slate-400">
-                            共 {tiermakerPreview.items.length} 项，已选 {tiermakerSelectedIndexes.size} 项
-                          </p>
-                        </div>
-                        <div className="flex gap-2">
-                          <AppButton
-                            type="button"
-                            onClick={selectAllTiermakerItems}
-                            disabled={isMutating}
-                            variant="ghost"
-                            size="sm"
-                          >
-                            全选
-                          </AppButton>
-                          <AppButton
-                            type="button"
-                            onClick={deselectAllTiermakerItems}
-                            disabled={isMutating}
-                            variant="ghost"
-                            size="sm"
-                          >
-                            取消全选
-                          </AppButton>
-                        </div>
-                      </div>
-
-                      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4">
-                        {tiermakerPreview.items
-                          .slice(0, tiermakerShowAll ? tiermakerPreview.items.length : Math.min(50, tiermakerPreview.items.length))
-                          .map((item) => {
-                            const isSelected = tiermakerSelectedIndexes.has(item.sourceIndex);
-                            return (
-                              <label
-                                key={item.sourceIndex}
-                                className={`cursor-pointer overflow-hidden rounded-xl border transition duration-anime ${
-                                  isSelected
-                                    ? "border-white/35 bg-white/[0.08] ring-1 ring-white/20"
-                                    : "border-anime-border bg-white/[0.03] hover:border-white/25"
-                                }`}
-                              >
-                                <AnimeCover
-                                  src={item.imageUrl}
-                                  secondarySrc={null}
-                                  title={item.title}
-                                  size="sm"
-                                  fit="contain"
-                                  className="aspect-[3/4] w-full rounded-none border-0"
-                                />
-                                <div className="flex items-center gap-2 p-2">
-                                  <input
-                                    type="checkbox"
-                                    checked={isSelected}
-                                    onChange={() => toggleTiermakerItem(item.sourceIndex)}
-                                    className="h-4 w-4 accent-zinc-200"
-                                  />
-                                  <p className="line-clamp-1 min-w-0 text-xs text-slate-300">
-                                    {item.title}
-                                  </p>
-                                </div>
-                              </label>
-                            );
-                          })}
-                      </div>
-
-                      {tiermakerPreview.items.length > 50 ? (
-                        <AppButton
-                          type="button"
-                          onClick={() => setTiermakerShowAll((value) => !value)}
-                          variant="quiet"
-                          size="sm"
-                          className="w-full"
-                        >
-                          {tiermakerShowAll
-                            ? "收起"
-                            : `显示全部 ${tiermakerPreview.items.length} 项`}
-                        </AppButton>
-                      ) : null}
-
-                      <AppButton
-                        type="button"
-                        onClick={handleTiermakerImport}
-                        disabled={
-                          tiermakerImporting ||
-                          isMutating ||
-                          tiermakerSelectedIndexes.size === 0
-                        }
-                        variant="primary"
-                        className="w-full"
-                      >
-                        {tiermakerImporting
-                          ? "导入中..."
-                          : `导入选中 (${tiermakerSelectedIndexes.size})`}
-                      </AppButton>
-                    </div>
+                    <TierMakerSelection
+                      key={tiermakerPreview.sourceUrl + tiermakerPreview.items[0]?.imageUrl}
+                      title={tiermakerPreview.title}
+                      items={tiermakerPreview.items}
+                      selected={tiermakerSelectedIndexes}
+                      setSelected={setTiermakerSelectedIndexes}
+                      busy={isMutating || tiermakerPreviewLoading}
+                      importing={tiermakerImporting}
+                      onImport={handleTiermakerImport}
+                    />
                   ) : null}
                 </div>
               ) : null}

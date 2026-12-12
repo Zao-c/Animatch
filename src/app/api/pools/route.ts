@@ -84,6 +84,7 @@ export async function GET(request: Request) {
 
     if (q) {
       where.AND = [
+        ...(Array.isArray(where.AND) ? where.AND : []),
         {
           OR: [
             { name: { contains: q, mode: "insensitive" } },
@@ -91,6 +92,28 @@ export async function GET(request: Request) {
           ],
         },
       ];
+    }
+
+    const featured = url.searchParams.get("featured") === "1";
+    if (featured) {
+      if (view !== "public" || status || q || includeArchived) {
+        return badRequest("Featured pools require the active public view");
+      }
+      // Only hydrate covers, personal runs and community data for the four cards.
+      // Keep the visibility filters on the second read in case a pool changed.
+      const counts = await prisma.customPool.findMany({
+        where: { ...where },
+        select: { id: true, _count: { select: { poolAnime: true, poolComparisons: true } } },
+        orderBy: { updatedAt: "desc" }
+      });
+      const ids = counts
+        .filter(row => row._count.poolAnime >= 2)
+        .sort((a, b) => b._count.poolComparisons - a._count.poolComparisons ||
+          b._count.poolAnime - a._count.poolAnime)
+        .slice(0, 4)
+        .map(row => row.id);
+      if (!ids.length) return ok({ items: [] });
+      where.id = { in: ids };
     }
 
     const pools = await prisma.customPool.findMany({
@@ -163,13 +186,16 @@ export async function GET(request: Request) {
     const items = pools
       .map((pool) => serializePoolSummary(pool, user))
       .filter((pool) => {
+        if (featured) return pool.animeCount >= 2;
         if (!status || status === "ACTIVE") {
           return true;
         }
 
         return pool.uiStatus === status;
       })
-      .sort((left, right) => comparePoolSummary(left, right, sort));
+      .sort((left, right) => featured
+        ? right.comparisonCount - left.comparisonCount || right.animeCount - left.animeCount
+        : comparePoolSummary(left, right, sort));
 
     const publicPoolIds = items
       .filter((pool) => pool.visibility === "PUBLIC")

@@ -676,6 +676,7 @@ export function bulkImportAnime(input: string) {
 }
 
 export function listPools(params: {
+  featured?: boolean;
   view?: "public" | "mine" | "all";
   q?: string;
   status?: "ACTIVE" | PoolManagementStatus;
@@ -686,6 +687,7 @@ export function listPools(params: {
   if (params.view) searchParams.set("view", params.view);
   if (params.q) searchParams.set("q", params.q);
   if (params.status) searchParams.set("status", params.status);
+  if (params.featured) searchParams.set("featured", "1");
   if (params.includeArchived) searchParams.set("includeArchived", "1");
   if (params.sort) searchParams.set("sort", params.sort);
   const query = searchParams.toString();

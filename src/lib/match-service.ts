@@ -178,6 +178,7 @@ export async function getMatchQueue(params: {
     orderBy: {
       createdAt: "desc"
     },
+    select: { pairKey: true },
     take: 50
   });
   const allComparisons = await prisma.poolComparison.findMany({
@@ -201,9 +202,11 @@ export async function getMatchQueue(params: {
   const queuedPairKeys = new Set<string>();
   const pairs: MatchQueuePair[] = [];
 
+  const scoreItems = candidateScores.map(toScoreItem);
+  const byId = new Map(candidateScores.map(score => [score.animeId, score]));
   while (pairs.length < limit) {
     const pickedPair = pickNextPair(
-      candidateScores.map(toScoreItem),
+      scoreItems,
       comparedPairKeys,
       new Set([...recentPairKeys, ...queuedPairKeys]),
       {
@@ -216,8 +219,8 @@ export async function getMatchQueue(params: {
     }
 
     const pairKey = makePairKey(pickedPair.leftAnimeId, pickedPair.rightAnimeId);
-    const left = visibleScores.find((score) => score.animeId === pickedPair.leftAnimeId);
-    const right = visibleScores.find((score) => score.animeId === pickedPair.rightAnimeId);
+    const left = byId.get(pickedPair.leftAnimeId);
+    const right = byId.get(pickedPair.rightAnimeId);
 
     if (left === undefined || right === undefined || queuedPairKeys.has(pairKey)) {
       break;

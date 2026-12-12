@@ -132,6 +132,8 @@ docker compose --env-file .env.production -f docker-compose.prod.yml logs --sinc
 
 ## 4. First Deployment
 
+**首次部署前请确认数据库状态。** 全新 PostgreSQL 16 空库需要先按[空库初始化流程](anisong-migration-release.md#全新-postgresql-16)完成初始化。历史迁移中添加 tierConfig 的文件排在建表之前，直接启动容器会失败。已有数据库仅走正常升级流程，先备份，不要对其执行空库初始化或 db push。
+
 ```bash
 docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build
 ```
