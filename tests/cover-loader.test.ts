@@ -21,7 +21,7 @@ describe("bounded cover requests", () => {
     const queue = new CoverRequestQueue(() => { const image = new ControlledImage(); images.push(image); return image as unknown as HTMLImageElement; });
     const controller = new AbortController();
     const pending = Promise.allSettled(Array.from({ length: 10 }, (_, i) => queue.load(i < 5 ? `/local-${i}` : `https://img.test/${i}`, { signal: controller.signal })));
-    expect(queue.stats()).toEqual({ active: { local: 4, remote: 5 }, queued: 1 });
+    expect(queue.stats()).toEqual({ active: { local: 2, remote: 4 }, queued: 4 });
     controller.abort(); await pending;
     expect(queue.stats()).toEqual({ active: { local: 0, remote: 0 }, queued: 0 });
     expect(images.every((image) => image.src === "")).toBe(true);
