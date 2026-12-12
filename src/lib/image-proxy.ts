@@ -54,7 +54,7 @@ export function isDirectImageUrl(url: string | null | undefined): boolean {
   );
 }
 
-function isAniMatchCosCoverUrl(url: URL): boolean {
+export function isAniMatchCosCoverUrl(url: URL): boolean {
   return (
     url.protocol === "https:" &&
     ANIMATCH_COS_COVER_HOST.test(url.hostname) &&

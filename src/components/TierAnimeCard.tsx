@@ -5,7 +5,7 @@ import { AnimeCover } from "./AnimeCover";
 import { AppBadge } from "./ui/AppBadge";
 import { getAnimeCoverUrl, getAnimeSourceCoverCandidates } from "@/lib/anime-cover-url";
 import { getAnimeDisplayTitle, getAnimeImageFitMode } from "@/lib/anime-display";
-import { smartCoverUrl } from "@/lib/smart-cover-url";
+import { getCardCoverUrl } from "@/lib/smart-cover-url";
 import { getAniScore } from "@/lib/ranking-display";
 import type { RankingScoreDistribution, TierListItem } from "@/lib/client-api";
 
@@ -51,8 +51,10 @@ export function TierAnimeCard({
 }) {
   const title = getAnimeDisplayTitle(item);
   const coverUrl = getAnimeCoverUrl(item, { intent: "display" });
+  // Keep the user-art branch for fit mode; the shared helper decides the URL so
+  // local thumbnails win and failing COS buckets are skipped consistently.
   const isUserArt = item.source === "CUSTOM_UPLOAD" || item.source === "TIERMAKER_IMPORT";
-  const smartUrl = isUserArt ? coverUrl : smartCoverUrl(coverUrl, item.source, "card");
+  const smartUrl = getCardCoverUrl(item);
   const secondaryUrl = smartUrl !== coverUrl ? coverUrl : getAnimeSourceCoverCandidates(item).find((url) => url !== coverUrl);
   const coverFit = isUserArt ? "contain" : smartUrl !== coverUrl ? "cover" : getAnimeImageFitMode(item);
   const aniScore = getAniScore(item.eloScore, scoreDistribution);

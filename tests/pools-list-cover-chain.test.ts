@@ -1,3 +1,6 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { CoverStrip } from "../src/components/pools/CoverStrip";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
@@ -41,17 +44,24 @@ describe("/api/pools list cover chain", () => {
     expect(clientApiSource).toContain("coverImageFallbacks?: (string | null)[]");
   });
 
-  it("CoverStrip accepts fallbacks prop and passes to AnimeCover as secondarySrc", () => {
+  it("renders a local thumbnail with the mirror and original as fallbacks", () => {
     expect(pageSource).toContain("fallbacks={pool.coverImageFallbacks");
-    expect(pageSource).toContain("secondarySrc={fallbacks[index]");
+    const mirror = "https://test.cos.ap-shanghai.myqcloud.com/animatch/covers/a.png";
+    const original = "/uploads/custom-items/a.png";
+    const html = renderToStaticMarkup(createElement(CoverStrip, {
+      title: "Pool", images: [mirror], fallbacks: [original]
+    }));
+    expect(html).toContain('data-cover-primary-src="/api/cover-thumbnail?variant=card&amp;src=%2Fuploads%2Fcustom-items%2Fa.png"');
+    expect(html).toContain(`data-export-secondary-src="${mirror}"`);
+    expect(html).toContain(original);
   });
 
-  it("CoverStrip always renders sm size AnimeCover components", () => {
-    expect(pageSource).toContain('size="sm"');
-  });
-
-  it("falls back to null secondarySrc when fallback index out of range", () => {
-    expect(pageSource).toContain("fallbacks[index] ?? null");
+  it("limits the strip to five covers and accepts missing fallbacks", () => {
+    const html = renderToStaticMarkup(createElement(CoverStrip, {
+      title: "Pool", images: Array(6).fill("/a.jpg"), fallbacks: []
+    }));
+    expect(html.match(/<img /g)).toHaveLength(5);
+    expect(html).not.toContain("data-export-secondary-src");
   });
 
   it("deriveCoverImages imports getAnimeCoverUrl from anime-cover-url", () => {
